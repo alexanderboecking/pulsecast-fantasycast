@@ -214,7 +214,8 @@ window.FantasyCast = window.FantasyCast || {};
         fromYard: Math.max(0, Math.min(100, startYd)),
         catchYard,
         toYard: Math.max(0, Math.min(100, endYd)),
-        qbY: 50, targetY: lat.y, yacY: lat.y,
+        qbY: FC.clampToHashes(raw._snapY != null ? raw._snapY : 50, sport),
+        targetY: lat.y, yacY: lat.y,
         headline: isScore ? `TOUCHDOWN ${yds ? (yds > 0 ? '+' + yds : yds) + ' YDS' : ''}` : (raw.type && raw.type.text ? raw.type.text.toUpperCase() : `${yds >= 0 ? '+' : ''}${yds} YDS`),
         description: text,
         primaryPlayerId: null, secondaryPlayerId: null, isScore, isBigPlay: isScore || Math.abs(yds) >= 18,
@@ -596,6 +597,7 @@ window.FantasyCast = window.FantasyCast || {};
               kind: isPass ? 'target' : 'rush',
               outcome: isTd ? 'td' : isDrop ? 'drop' : isInc ? 'incomplete' : isPass ? 'catch' : 'rush',
               losYard: Math.min(95, Math.max(5, startYd)),
+              losY: FC.clampToHashes(rp._snapY != null ? rp._snapY : 50, game.sport),
               catchYard: Math.min(99, Math.max(5, catchYd)),
               catchY: lat.y,
               endYard: Math.min(100, Math.max(5, endYd)),
@@ -674,7 +676,23 @@ window.FantasyCast = window.FantasyCast || {};
         }));
       }
       drives.forEach((d) => {
-        if (Array.isArray(d.plays)) rawPlays.push(...d.plays);
+        if (Array.isArray(d.plays)) {
+          // Track realistic ball-snap lateral placement between the hashes across each drive!
+          let curSnapY = 50;
+          d.plays.forEach((pl) => {
+            pl._snapY = curSnapY;
+            const txt = (pl.text || '').toLowerCase();
+            if (!txt.includes('incomplete') && !txt.includes('timeout') && !txt.includes('penalty')) {
+              const pSeed = Math.abs(String(pl.id || txt).split('').reduce((a, c) => a + c.charCodeAt(0), 0));
+              const endLat = parseFootballLateral(pl.text, pSeed);
+              if (endLat.label !== 'unmarked') {
+                curSnapY = FC.clampToHashes(endLat.y, game.sport);
+              }
+            }
+            rawPlays.push(pl);
+          });
+          game.ballY = curSnapY;
+        }
       });
     } else if (Array.isArray(summary.plays)) {
       rawPlays = summary.plays;
