@@ -1,5 +1,5 @@
 /* ==========================================================================
-   PULSECAST — Multi-Sport (Pro + College) Data, Schemas, Visual Presets
+   PULSECAST — Multi-Sport (Pro + College) Advanced Metrics & Spatial Data
    ========================================================================== */
 
 window.FantasyCast = window.FantasyCast || {};
@@ -8,18 +8,12 @@ window.FantasyCast = window.FantasyCast || {};
   'use strict';
 
   FC.SPORTS = {
-    NFL: { id: 'NFL', name: 'Pro Football', short: 'NFL', icon: '🏈', level: 'PRO', periodLabel: 'Q', baseSport: 'football' },
-    NCAAF: { id: 'NCAAF', name: 'College Football', short: 'NCAAF', icon: '🏟️', level: 'COLLEGE', periodLabel: 'Q', baseSport: 'football' },
-    NBA: { id: 'NBA', name: 'Pro Basketball', short: 'NBA', icon: '🏀', level: 'PRO', periodLabel: 'Q', baseSport: 'basketball' },
-    NCAAM: { id: 'NCAAM', name: 'College Basketball', short: 'NCAAM', icon: '🎓', level: 'COLLEGE', periodLabel: 'H', baseSport: 'basketball' },
-    MLB: { id: 'MLB', name: 'Baseball', short: 'MLB', icon: '⚾', level: 'PRO', periodLabel: 'INN', baseSport: 'baseball' },
-    NHL: { id: 'NHL', name: 'Hockey', short: 'NHL', icon: '🏒', level: 'PRO', periodLabel: 'P', baseSport: 'hockey' },
-  };
-
-  FC.SCORING_FORMATS = {
-    PPR: { id: 'PPR', label: 'Full PPR', recPts: 1.0 },
-    HALF_PPR: { id: 'HALF_PPR', label: 'Half PPR', recPts: 0.5 },
-    STANDARD: { id: 'STANDARD', label: 'Standard', recPts: 0.0 },
+    NFL: { id: 'NFL', name: 'Pro Football', short: 'NFL', icon: '🏈', level: 'PRO', periodLabel: 'Q', baseSport: 'football', defaultSort: 'totalYds' },
+    NCAAF: { id: 'NCAAF', name: 'College Football', short: 'NCAAF', icon: '🏟️', level: 'COLLEGE', periodLabel: 'Q', baseSport: 'football', defaultSort: 'totalYds' },
+    NBA: { id: 'NBA', name: 'Pro Basketball', short: 'NBA', icon: '🏀', level: 'PRO', periodLabel: 'Q', baseSport: 'basketball', defaultSort: 'pts' },
+    NCAAM: { id: 'NCAAM', name: 'College Basketball', short: 'NCAAM', icon: '🎓', level: 'COLLEGE', periodLabel: 'H', baseSport: 'basketball', defaultSort: 'pts' },
+    MLB: { id: 'MLB', name: 'Baseball', short: 'MLB', icon: '⚾', level: 'PRO', periodLabel: 'INN', baseSport: 'baseball', defaultSort: 'hits' },
+    NHL: { id: 'NHL', name: 'Hockey', short: 'NHL', icon: '🏒', level: 'PRO', periodLabel: 'P', baseSport: 'hockey', defaultSort: 'pts' },
   };
 
   FC.THEMES = {
@@ -28,48 +22,29 @@ window.FantasyCast = window.FantasyCast || {};
     twilight: { id: 'twilight', name: 'Twilight Slate', short: 'Twilight', desc: 'Mid-tone steel slate & sharp cyan accents', metaColor: '#1a2332' },
   };
 
-  FC.VISUAL_PRESETS = {
-    arenaStyle: [
-      { id: 'analytic', name: 'Tactical Analytic', desc: 'Clean matte film-room graphics, zero arcade flash' },
-      { id: 'chalkboard', name: 'Chalkboard X & O', desc: 'Minimalist coach schematic with sharp X & O vectors' },
-      { id: 'broadcast', name: 'Broadcast Live', desc: 'Full ESPN-style stadium turf, glow & celebrations' },
-    ],
-    scoreboardStyle: [
-      { id: 'minimal', name: 'Minimal Wire', desc: 'Clean flat lines, sharp typography, no tint' },
-      { id: 'compact', name: 'Compact Bar', desc: 'Single-row ultra-lean score strip' },
-      { id: 'broadcast', name: 'Broadcast Banner', desc: 'Full team-tinted matchup header' },
-    ],
-    animIntensity: [
-      { id: 'subtle', name: 'Subtle', desc: 'Crisp vector draws, no strobe or bounce' },
-      { id: 'full', name: 'Full Motion', desc: 'Flying ball arcs, bursts & celebrations' },
-      { id: 'static', name: 'Static', desc: 'Instant crisp tactical diagram, zero motion' },
-    ],
-  };
-
   const FOOTBALL_PLAYER_SCHEMA = [
-    { key: 'fpts', label: 'Fantasy Pts', short: 'FPTS', defaultOn: true, fmt: (v) => v.toFixed(1) },
-    { key: 'passYds', label: 'Pass Yards', short: 'P-YDS', defaultOn: true, fmt: (v) => Math.round(v) },
-    { key: 'passTd', label: 'Pass TDs', short: 'P-TD', defaultOn: false, fmt: (v) => v },
-    { key: 'rushYds', label: 'Rush Yards', short: 'R-YDS', defaultOn: true, fmt: (v) => Math.round(v) },
+    { key: 'totalYds', label: 'Total Yards', short: 'YDS', defaultOn: true, fmt: (v) => Math.round(v) },
+    { key: 'passYds', label: 'Pass Yards', short: 'PASS', defaultOn: true, fmt: (v) => Math.round(v) },
+    { key: 'rushYds', label: 'Rush Yards', short: 'RUSH', defaultOn: true, fmt: (v) => Math.round(v) },
     { key: 'rec', label: 'Receptions', short: 'REC', defaultOn: true, fmt: (v) => v },
     { key: 'recYds', label: 'Rec Yards', short: 'REC-Y', defaultOn: true, fmt: (v) => Math.round(v) },
     { key: 'tgt', label: 'Targets', short: 'TGT', defaultOn: true, fmt: (v) => v },
-    { key: 'yac', label: 'Yards After Catch', short: 'YAC', defaultOn: false, fmt: (v) => Math.round(v) },
+    { key: 'airYds', label: 'Air Yards', short: 'AIR', defaultOn: true, fmt: (v) => Math.round(v) },
+    { key: 'yac', label: 'Yards After Catch', short: 'YAC', defaultOn: true, fmt: (v) => Math.round(v) },
     { key: 'drops', label: 'Drops', short: 'DRP', defaultOn: false, fmt: (v) => v },
     { key: 'td', label: 'Total TDs', short: 'TD', defaultOn: true, fmt: (v) => v },
-    { key: 'airYds', label: 'Air Yards', short: 'AIR', defaultOn: false, fmt: (v) => Math.round(v) },
     { key: 'int', label: 'Interceptions', short: 'INT', defaultOn: false, fmt: (v) => v },
   ];
 
   const BASKETBALL_PLAYER_SCHEMA = [
-    { key: 'fpts', label: 'Fantasy Pts', short: 'FPTS', defaultOn: true, fmt: (v) => v.toFixed(1) },
     { key: 'pts', label: 'Points', short: 'PTS', defaultOn: true, fmt: (v) => v },
     { key: 'reb', label: 'Rebounds', short: 'REB', defaultOn: true, fmt: (v) => v },
     { key: 'ast', label: 'Assists', short: 'AST', defaultOn: true, fmt: (v) => v },
+    { key: 'tpm', label: '3PM', short: '3PM', defaultOn: true, fmt: (v) => v },
+    { key: 'fgPct', label: 'FG %', short: 'FG%', defaultOn: true, fmt: (v) => v.toFixed(0) + '%' },
+    { key: 'efgPct', label: 'eFG %', short: 'eFG%', defaultOn: true, fmt: (v) => v.toFixed(0) + '%' },
     { key: 'stl', label: 'Steals', short: 'STL', defaultOn: true, fmt: (v) => v },
     { key: 'blk', label: 'Blocks', short: 'BLK', defaultOn: true, fmt: (v) => v },
-    { key: 'tpm', label: '3-Pointers Made', short: '3PM', defaultOn: true, fmt: (v) => v },
-    { key: 'fgPct', label: 'FG %', short: 'FG%', defaultOn: false, fmt: (v) => v.toFixed(0) + '%' },
     { key: 'tov', label: 'Turnovers', short: 'TOV', defaultOn: false, fmt: (v) => v },
   ];
 
@@ -79,21 +54,19 @@ window.FantasyCast = window.FantasyCast || {};
     NBA: BASKETBALL_PLAYER_SCHEMA,
     NCAAM: BASKETBALL_PLAYER_SCHEMA,
     MLB: [
-      { key: 'fpts', label: 'Fantasy Pts', short: 'FPTS', defaultOn: true, fmt: (v) => v.toFixed(1) },
       { key: 'hits', label: 'Hits', short: 'H', defaultOn: true, fmt: (v) => v },
       { key: 'ab', label: 'At Bats', short: 'AB', defaultOn: true, fmt: (v) => v },
       { key: 'hr', label: 'Home Runs', short: 'HR', defaultOn: true, fmt: (v) => v },
       { key: 'rbi', label: 'RBIs', short: 'RBI', defaultOn: true, fmt: (v) => v },
       { key: 'runs', label: 'Runs', short: 'R', defaultOn: true, fmt: (v) => v },
-      { key: 'bb', label: 'Walks', short: 'BB', defaultOn: false, fmt: (v) => v },
+      { key: 'bb', label: 'Walks', short: 'BB', defaultOn: true, fmt: (v) => v },
       { key: 'so', label: 'Strikeouts', short: 'K', defaultOn: true, fmt: (v) => v },
-      { key: 'exitVelo', label: 'Max Exit Velo', short: 'EV', defaultOn: false, fmt: (v) => v ? v + ' mph' : '—' },
+      { key: 'exitVelo', label: 'Max Exit Velo', short: 'EV', defaultOn: true, fmt: (v) => v ? v + ' mph' : '—' },
     ],
     NHL: [
-      { key: 'fpts', label: 'Fantasy Pts', short: 'FPTS', defaultOn: true, fmt: (v) => v.toFixed(1) },
+      { key: 'pts', label: 'Points', short: 'PTS', defaultOn: true, fmt: (v) => v },
       { key: 'goals', label: 'Goals', short: 'G', defaultOn: true, fmt: (v) => v },
       { key: 'assists', label: 'Assists', short: 'A', defaultOn: true, fmt: (v) => v },
-      { key: 'pts', label: 'Points', short: 'PTS', defaultOn: true, fmt: (v) => v },
       { key: 'sog', label: 'Shots on Goal', short: 'SOG', defaultOn: true, fmt: (v) => v },
       { key: 'hits', label: 'Hits', short: 'HIT', defaultOn: true, fmt: (v) => v },
       { key: 'saves', label: 'Goalie Saves', short: 'SV', defaultOn: true, fmt: (v) => v },
@@ -149,42 +122,94 @@ window.FantasyCast = window.FantasyCast || {};
     return (FC.SPORTS[sportId] && FC.SPORTS[sportId].baseSport) || 'football';
   };
 
-  FC.calcFantasyPoints = function (player, scoringFormat) {
-    const fmt = FC.SCORING_FORMATS[scoringFormat] || FC.SCORING_FORMATS.PPR;
+  // Recompute derived advanced metrics cleanly (no fantasy points!)
+  FC.computeDerivedStats = function (player) {
     const s = player.stats;
     const base = FC.getBaseSport(player.sport);
     if (base === 'football') {
-      const pass = (s.passYds || 0) * 0.04 + (s.passTd || 0) * 4 - (s.int || 0) * 2;
-      const rush = (s.rushYds || 0) * 0.1 + (s.rushTd || 0) * 6;
-      const rec = (s.rec || 0) * fmt.recPts + (s.recYds || 0) * 0.1 + (s.recTd || 0) * 6;
-      return Math.round((pass + rush + rec) * 10) / 10;
+      s.totalYds = Math.round((s.passYds || 0) + (s.rushYds || 0) + (s.recYds || 0));
+    } else if (base === 'basketball') {
+      const fga = s.fga || 0;
+      const fgm = s.fgm || 0;
+      const tpm = s.tpm || 0;
+      s.fgPct = fga > 0 ? Math.round((fgm / fga) * 100) : 0;
+      s.efgPct = fga > 0 ? Math.round(((fgm + 0.5 * tpm) / fga) * 100) : 0;
+    } else if (base === 'hockey') {
+      s.pts = (s.goals || 0) + (s.assists || 0);
     }
-    if (base === 'basketball') {
-      const pts = (s.pts || 0) * 1 + (s.reb || 0) * 1.2 + (s.ast || 0) * 1.5 + (s.stl || 0) * 3 + (s.blk || 0) * 3 + (s.tpm || 0) * 0.5 - (s.tov || 0) * 1;
-      return Math.round(pts * 10) / 10;
-    }
-    if (base === 'baseball') {
-      const hitPts = (s.hits || 0) * 3 + (s.hr || 0) * 6 + (s.rbi || 0) * 2 + (s.runs || 0) * 2 + (s.bb || 0) * 1.5;
-      const pitchPts = player.pos === 'P' ? (s.so || 0) * 2.5 - (s.er || 0) * 2 : -(s.so || 0) * 0.5;
-      return Math.round((hitPts + pitchPts) * 10) / 10;
-    }
-    if (base === 'hockey') {
-      const skater = (s.goals || 0) * 6 + (s.assists || 0) * 4 + (s.sog || 0) * 0.9 + (s.hits || 0) * 0.5 + (s.blk || 0) * 0.5;
-      const goalie = (s.saves || 0) * 0.6;
-      return Math.round((skater + goalie) * 10) / 10;
-    }
-    return 0;
   };
 
-  // Seed realistic per-player spatial events so advanced visuals (WR catch+YAC+drop maps,
-  // NBA/NCAAM X's & O's shot charts, MLB spray charts, NHL shot maps) are immediately rich!
+  // True Half-Court Feet Coordinates (50 ft wide x 47 ft deep; hoop at x=25, y=5.25; 3PT radius = 23.75 ft, corners x <= 3 or x >= 47)
+  // Every 3PT coordinate is mathematically verified OUTSIDE the 3PT line; every 2PT coordinate is verified INSIDE!
+  FC.BASKETBALL_ZONES = {
+    three: [
+      { name: 'Left Corner 3', xFt: 1.8, yFt: 6.5, pts: 3 },
+      { name: 'Right Corner 3', xFt: 48.2, yFt: 6.5, pts: 3 },
+      { name: 'Left Wing 3', xFt: 6.4, yFt: 22.8, pts: 3 },
+      { name: 'Right Wing 3', xFt: 43.6, yFt: 22.8, pts: 3 },
+      { name: 'Left Slot 3', xFt: 13.8, yFt: 28.4, pts: 3 },
+      { name: 'Right Slot 3', xFt: 36.2, yFt: 28.4, pts: 3 },
+      { name: 'Top of Key 3', xFt: 25.0, yFt: 30.8, pts: 3 },
+    ],
+    two: [
+      { name: 'Restricted Area', xFt: 25.0, yFt: 6.8, pts: 2 },
+      { name: 'Left Paint', xFt: 21.4, yFt: 9.2, pts: 2 },
+      { name: 'Right Paint', xFt: 28.6, yFt: 9.2, pts: 2 },
+      { name: 'Floater Lane', xFt: 25.0, yFt: 13.5, pts: 2 },
+      { name: 'Left Baseline Mid', xFt: 11.2, yFt: 8.5, pts: 2 },
+      { name: 'Right Baseline Mid', xFt: 38.8, yFt: 8.5, pts: 2 },
+      { name: 'Left Elbow Mid', xFt: 17.5, yFt: 18.8, pts: 2 },
+      { name: 'Right Elbow Mid', xFt: 32.5, yFt: 18.8, pts: 2 },
+      { name: 'Free Throw Line', xFt: 25.0, yFt: 19.2, pts: 2 },
+    ],
+  };
+
+  // Validate / snap a court coordinate (in feet) so 3PT shots are ALWAYS outside the 3PT arc and 2PT inside!
+  FC.normalizeCourtShotFeet = function (xFt, yFt, pts) {
+    let x = Math.max(1.2, Math.min(48.8, xFt));
+    let y = Math.max(2.0, Math.min(41.0, yFt));
+    const dx = x - 25.0;
+    const dy = y - 5.25;
+    const dist = Math.hypot(dx, dy);
+    const inCorner = y <= 14.0 && (x <= 3.0 || x >= 47.0);
+    const isOutside3 = inCorner || dist >= 23.75;
+
+    if (pts === 3 && !isOutside3) {
+      if (y <= 13.5 && Math.abs(dx) >= 14) {
+        x = dx < 0 ? 1.8 : 48.2;
+      } else {
+        const angle = Math.atan2(Math.max(4, dy), dx);
+        const r = 25.2;
+        x = Math.max(1.8, Math.min(48.2, 25.0 + Math.cos(angle) * r));
+        y = Math.max(14.5, Math.min(36.5, 5.25 + Math.sin(angle) * r));
+      }
+    } else if (pts === 2 && isOutside3) {
+      const angle = Math.atan2(Math.max(1.5, dy), dx);
+      const r = Math.min(20.5, Math.max(5.0, dist * 0.72));
+      x = Math.max(6.5, Math.min(43.5, 25.0 + Math.cos(angle) * r));
+      y = Math.max(4.5, Math.min(24.0, 5.25 + Math.sin(angle) * r));
+    }
+    return { xFt: +x.toFixed(1), yFt: +y.toFixed(1) };
+  };
+
+  // Seed realistic per-player spatial events with geometrically accurate coordinates
   function seedVisualEvents(player) {
     const base = FC.getBaseSport(player.sport);
     const seed = Math.abs(player.id.split('').reduce((a, c) => a + c.charCodeAt(0) * 13, 7));
     const events = [];
 
     if (base === 'football') {
-      const routes = ['Slant', 'Post', 'Out', 'Dig', 'Corner', 'Flat', 'Go', 'Cross'];
+      // Routes paired with authentic lateral target zones (0=top sideline, 50=middle, 100=bottom sideline)
+      const routeCatalog = [
+        { name: 'Slant', catchY: 46, yacDeltaY: 6, side: 'middle' },
+        { name: 'Post', catchY: 42, yacDeltaY: 4, side: 'deep middle' },
+        { name: 'Out (Left)', catchY: 16, yacDeltaY: -4, side: 'short left' },
+        { name: 'Out (Right)', catchY: 84, yacDeltaY: 4, side: 'short right' },
+        { name: 'Corner (Left)', catchY: 14, yacDeltaY: -2, side: 'deep left' },
+        { name: 'Dig', catchY: 54, yacDeltaY: -6, side: 'middle' },
+        { name: 'Flat (Right)', catchY: 82, yacDeltaY: 6, side: 'short right' },
+        { name: 'Go (Right)', catchY: 86, yacDeltaY: 0, side: 'deep right' },
+      ];
       const recCount = player.stats.rec || 0;
       const tgtCount = Math.max(recCount, player.stats.tgt || 0);
       const dropCount = player.stats.drops || (tgtCount > recCount ? 1 : 0);
@@ -200,9 +225,9 @@ window.FantasyCast = window.FantasyCast || {};
           const yacYds = isCatch ? (isTd ? Math.max(0, 100 - (los + airYds)) : Math.max(1, avgYds - airYds + ((i % 3) * 2))) : 0;
           const catchYard = Math.min(99, los + airYds);
           const endYard = isTd ? 100 : Math.min(99, catchYard + yacYds);
-          const catchY = 16 + ((seed + i * 29) % 68);
-          const endY = Math.max(10, Math.min(90, catchY + (i % 2 === 0 ? -9 : 11)));
-          const route = routes[(seed + i) % routes.length];
+          const rt = routeCatalog[(seed + i) % routeCatalog.length];
+          const catchY = Math.max(10, Math.min(90, rt.catchY + (((seed + i * 5) % 9) - 4)));
+          const endY = Math.max(8, Math.min(92, catchY + rt.yacDeltaY));
 
           events.push({
             id: `${player.id}-ev-${i}`,
@@ -216,19 +241,28 @@ window.FantasyCast = window.FantasyCast || {};
             airYds,
             yacYds,
             totalYds: isCatch ? (endYard - los) : 0,
-            route,
+            route: rt.name,
+            lateral: rt.side,
+            sourceType: 'demo',
             clock: `Q${1 + (i % 3)} ${12 - (i % 9)}:${15 + ((i * 7) % 40)}`,
             desc: isTd
-              ? `${route} route — caught at ${catchYard} yd line (+${airYds} air), ${yacYds} YAC into end zone for TD!`
+              ? `${rt.name} (${rt.side}) — caught at ${catchYard} yd line (+${airYds} air), +${yacYds} YAC into end zone for TD.`
               : isCatch
-                ? `${route} route — caught (+${airYds} air), ran +${yacYds} YAC, tackled at ${endYard} yd line (+${endYard - los} yds).`
+                ? `${rt.name} (${rt.side}) — caught (+${airYds} air), ran +${yacYds} YAC, down at ${endYard} yd line (+${endYard - los} yds).`
                 : isDrop
-                  ? `${route} route — targeted ${airYds} yds downfield, DROPPED in coverage.`
-                  : `${route} route — targeted ${airYds} yds downfield, pass broken up (incomplete).`,
+                  ? `${rt.name} (${rt.side}) — targeted ${airYds} yds downfield, DROPPED.`
+                  : `${rt.name} (${rt.side}) — targeted ${airYds} yds downfield, incomplete.`,
           });
         }
       } else if (player.pos === 'QB' || (player.stats.rushYds || 0) > 15) {
         const count = player.pos === 'QB' ? 6 : 5;
+        const rushLanes = [
+          { name: 'Left End', y: 18, side: 'left end' },
+          { name: 'Left Tackle', y: 32, side: 'left tackle' },
+          { name: 'Up the Middle', y: 50, side: 'middle' },
+          { name: 'Right Guard', y: 66, side: 'right guard' },
+          { name: 'Right End', y: 82, side: 'right end' },
+        ];
         for (let i = 0; i < count; i++) {
           const isPass = player.pos === 'QB' && i < 5;
           const los = 24 + ((seed + i * 13) % 50);
@@ -236,24 +270,28 @@ window.FantasyCast = window.FantasyCast || {};
           const isInc = isPass && i === 4;
           const isTd = i === 0 && (player.stats.td || 0) > 0;
           const catchYard = isTd ? 100 : Math.min(98, los + gain);
-          const catchY = 18 + ((seed + i * 23) % 64);
+          const rt = routeCatalog[(seed + i) % routeCatalog.length];
+          const lane = rushLanes[(seed + i) % rushLanes.length];
+          const ySpot = isPass ? rt.catchY : lane.y;
           events.push({
             id: `${player.id}-ev-${i}`,
             kind: isPass ? 'target' : 'rush',
             outcome: isTd ? 'td' : isInc ? 'incomplete' : isPass ? 'catch' : 'rush',
             losYard: los,
             catchYard,
-            catchY,
+            catchY: ySpot,
             endYard: catchYard,
-            endY: catchY,
+            endY: ySpot,
             airYds: isPass ? Math.round(gain * 0.72) : 0,
             yacYds: isPass ? Math.round(gain * 0.28) : gain,
             totalYds: isInc ? 0 : gain,
-            route: isPass ? routes[(seed + i) % routes.length] : 'Rush',
+            route: isPass ? rt.name : lane.name,
+            lateral: isPass ? rt.side : lane.side,
+            sourceType: 'demo',
             clock: `Q${1 + (i % 3)} ${11 - i}:${20 + i * 5}`,
             desc: isPass
-              ? (isInc ? `Pass incomplete ${gain} yds downfield.` : `Completed pass +${gain} yds${isTd ? ' for TD!' : '.'}`)
-              : `Rush attempt for +${gain} yds${isTd ? ' TD!' : '.'}`,
+              ? (isInc ? `Pass ${rt.side} incomplete (${gain} air yds).` : `Pass ${rt.side} complete +${gain} yds${isTd ? ' TD!' : '.'}`)
+              : `Rush ${lane.side} for +${gain} yds${isTd ? ' TD!' : '.'}`,
           });
         }
       }
@@ -261,33 +299,23 @@ window.FantasyCast = window.FantasyCast || {};
       const fga = Math.min(14, Math.max(4, player.stats.fga || 8));
       const fgm = Math.min(fga, player.stats.fgm || Math.round(fga * 0.5));
       const tpm = Math.min(fgm, player.stats.tpm || 1);
-      const zones = [
-        { name: 'Left Corner 3', x: 10, y: 14, pts: 3 },
-        { name: 'Right Corner 3', x: 90, y: 14, pts: 3 },
-        { name: 'Left Wing 3', x: 20, y: 46, pts: 3 },
-        { name: 'Top of Key 3', x: 50, y: 58, pts: 3 },
-        { name: 'Right Wing 3', x: 80, y: 46, pts: 3 },
-        { name: 'Paint / Rim', x: 46, y: 16, pts: 2 },
-        { name: 'Restricted Area', x: 54, y: 15, pts: 2 },
-        { name: 'Left Elbow Mid', x: 34, y: 34, pts: 2 },
-        { name: 'Right Elbow Mid', x: 66, y: 34, pts: 2 },
-        { name: 'Floater Lane', x: 50, y: 26, pts: 2 },
-      ];
       for (let i = 0; i < fga; i++) {
         const made = i < fgm;
         const isThree = made ? i < tpm : (i % 3 === 0);
-        const pool = zones.filter((z) => z.pts === (isThree ? 3 : 2));
+        const pool = isThree ? FC.BASKETBALL_ZONES.three : FC.BASKETBALL_ZONES.two;
         const z = pool[(seed + i) % pool.length];
-        const jx = ((seed + i * 17) % 9) - 4;
-        const jy = ((seed + i * 11) % 7) - 3;
+        const jx = (((seed + i * 17) % 5) - 2) * 0.65;
+        const jy = (((seed + i * 11) % 5) - 2) * 0.55;
+        const pt = FC.normalizeCourtShotFeet(z.xFt + jx, z.yFt + jy, z.pts);
         events.push({
           id: `${player.id}-shot-${i}`,
           kind: 'shot',
           made,
           pts: z.pts,
           zone: z.name,
-          x: Math.max(6, Math.min(94, z.x + jx)),
-          y: Math.max(9, Math.min(72, z.y + jy)),
+          xFt: pt.xFt,
+          yFt: pt.yFt,
+          sourceType: 'demo',
           clock: `${FC.SPORTS[player.sport].periodLabel}${1 + (i % 2)} ${10 - (i % 8)}:${12 + (i * 4) % 45}`,
           desc: `${made ? 'MADE' : 'MISSED'} ${z.pts}PT from ${z.name}`,
         });
@@ -348,15 +376,12 @@ window.FantasyCast = window.FantasyCast || {};
       pos,
       teamAbbr,
       sport,
-      stats: Object.assign({ fpts: 0, yac: 0, drops: 0 }, initialStats),
-      lastDelta: 0,
+      stats: Object.assign({ totalYds: 0, yac: 0, drops: 0, efgPct: 0 }, initialStats),
       lastPlayAt: 0,
-      fptsHistory: [],
       plays: [],
       visualEvents: [],
     };
-    p.stats.fpts = FC.calcFantasyPoints(p, 'PPR');
-    p.fptsHistory.push(p.stats.fpts);
+    FC.computeDerivedStats(p);
     p.visualEvents = seedVisualEvents(p);
     return p;
   }
@@ -365,7 +390,7 @@ window.FantasyCast = window.FantasyCast || {};
 
   FC.createInitialState = function () {
     const games = [
-      // ==================== NFL GAME 1: BUF @ KC ====================
+      // ==================== NFL: BUF @ KC ====================
       {
         id: 'nfl-buf-kc',
         sport: 'NFL',
@@ -388,21 +413,20 @@ window.FantasyCast = window.FantasyCast || {};
         yardsToGo: 7,
         firstDownLine: 71,
         drivePlays: [
-          { type: 'rush', yds: 8, text: 'J. Cook rush +8', result: 'gain', from: 25, to: 33 },
+          { type: 'rush', yds: 8, text: 'J. Cook rush left +8', result: 'gain', from: 25, to: 33 },
           { type: 'pass', yds: 19, text: 'J. Allen → K. Shakir +19', result: 'gain', from: 33, to: 52 },
           { type: 'pass', yds: 9, text: 'J. Allen → D. Kincaid +9', result: 'gain', from: 52, to: 61 },
-          { type: 'rush', yds: 3, text: 'J. Cook rush +3', result: 'gain', from: 61, to: 64 },
+          { type: 'rush', yds: 3, text: 'J. Cook rush middle +3', result: 'gain', from: 61, to: 64 },
         ],
         driveStart: 25,
         winProbHome: 56,
-        winProbHistory: [50, 54, 48, 61, 58, 52, 60, 56],
+        winProbHistory: [50, 54, 48, 42, 58, 63, 52, 60, 56],
         lastPlay: {
           id: 'init-nfl-1', sport: 'NFL', kind: 'pass', result: 'complete', teamSide: 'away', teamAbbr: 'BUF',
           clock: 'Q3 9:58', yards: 19, airYds: 12, yacYds: 7, fromYard: 45, catchYard: 57, toYard: 64,
-          qbY: 50, targetY: 28, yacY: 22, headline: '+19 YDS • COMPLETE',
-          description: 'J. Allen hits K. Shakir at the KC 43 (+12 air), +7 YAC to the KC 36.',
+          qbY: 50, targetY: 24, yacY: 18, headline: '+19 YDS • COMPLETE',
+          description: 'J. Allen pass short left to K. Shakir (+12 air, +7 YAC) to the KC 36.',
           primaryPlayerId: 'nfl-shakir', secondaryPlayerId: 'nfl-allen',
-          fptsAwarded: [{ playerId: 'nfl-shakir', name: 'Khalil Shakir', delta: 2.9 }, { playerId: 'nfl-allen', name: 'Josh Allen', delta: 0.8 }],
           isScore: false, isBigPlay: true,
         },
         playLog: [],
@@ -418,7 +442,7 @@ window.FantasyCast = window.FantasyCast || {};
         ],
       },
 
-      // ==================== NCAAF COLLEGE FOOTBALL: #1 ORE @ #3 OSU ====================
+      // ==================== NCAAF: #1 ORE @ #3 OSU ====================
       {
         id: 'ncaaf-ore-osu',
         sport: 'NCAAF',
@@ -441,19 +465,18 @@ window.FantasyCast = window.FantasyCast || {};
         yardsToGo: 10,
         firstDownLine: 18,
         drivePlays: [
-          { type: 'rush', yds: 14, text: 'T. Henderson rush +14', result: 'gain', from: 66, to: 52 },
+          { type: 'rush', yds: 14, text: 'T. Henderson rush right +14', result: 'gain', from: 66, to: 52 },
           { type: 'pass', yds: 24, text: 'W. Howard → J. Smith +24', result: 'gain', from: 52, to: 28 },
         ],
         driveStart: 66,
         winProbHome: 61,
-        winProbHistory: [48, 52, 57, 51, 56, 61],
+        winProbHistory: [48, 52, 57, 46, 51, 56, 61],
         lastPlay: {
           id: 'init-ncaaf-1', sport: 'NCAAF', kind: 'pass', result: 'complete', teamSide: 'home', teamAbbr: 'OSU',
           clock: 'Q3 8:04', yards: 24, airYds: 16, yacYds: 8, fromYard: 52, catchYard: 36, toYard: 28,
-          qbY: 50, targetY: 24, yacY: 18, headline: '+24 YDS • BIG PLAY',
-          description: 'W. Howard fires a post route to J. Smith (+16 air, +8 YAC) down to the Oregon 28!',
+          qbY: 50, targetY: 22, yacY: 16, headline: '+24 YDS • BIG PLAY',
+          description: 'W. Howard pass deep left to J. Smith (+16 air, +8 YAC) down to the Oregon 28.',
           primaryPlayerId: 'cfb-smith', secondaryPlayerId: 'cfb-howard',
-          fptsAwarded: [{ playerId: 'cfb-smith', name: 'Jeremiah Smith', delta: 3.4 }, { playerId: 'cfb-howard', name: 'Will Howard', delta: 1.0 }],
           isScore: false, isBigPlay: true,
         },
         playLog: [],
@@ -469,7 +492,7 @@ window.FantasyCast = window.FantasyCast || {};
         ],
       },
 
-      // ==================== NBA GAME: BOS @ LAL ====================
+      // ==================== NBA: BOS @ LAL ====================
       {
         id: 'nba-bos-lal',
         sport: 'NBA',
@@ -489,21 +512,20 @@ window.FantasyCast = window.FantasyCast || {};
         possession: 'away',
         shotClock: 14,
         shots: [
-          { x: 76, y: 18, made: true, teamSide: 'away', pts: 3 },
+          { x: 64, y: 14, made: true, teamSide: 'away', pts: 3 },
           { x: 24, y: 50, made: true, teamSide: 'home', pts: 2 },
-          { x: 84, y: 80, made: false, teamSide: 'away', pts: 3 },
-          { x: 18, y: 34, made: true, teamSide: 'home', pts: 3 },
-          { x: 72, y: 52, made: true, teamSide: 'away', pts: 2 },
+          { x: 65, y: 84, made: false, teamSide: 'away', pts: 3 },
+          { x: 35, y: 20, made: true, teamSide: 'home', pts: 3 },
+          { x: 78, y: 52, made: true, teamSide: 'away', pts: 2 },
         ],
         winProbHome: 44,
-        winProbHistory: [48, 52, 55, 49, 43, 46, 44],
+        winProbHistory: [48, 52, 59, 55, 49, 43, 46, 44],
         lastPlay: {
           id: 'init-nba-1', sport: 'NBA', kind: '3pt', result: 'made', teamSide: 'away', teamAbbr: 'BOS',
-          clock: 'Q4 5:54', fromX: 67, fromY: 22, assistX: 54, assistY: 48, rimX: 91, rimY: 50, pts: 3,
+          clock: 'Q4 5:54', fromX: 65, fromY: 18, assistX: 54, assistY: 48, rimX: 91, rimY: 50, pts: 3,
           headline: '3PT MADE • +3 PTS',
           description: 'J. Tatum drills a step-back 3-pointer from the left wing (assist D. White).',
           primaryPlayerId: 'nba-tatum', secondaryPlayerId: 'nba-white',
-          fptsAwarded: [{ playerId: 'nba-tatum', name: 'Jayson Tatum', delta: 3.5 }, { playerId: 'nba-white', name: 'Derrick White', delta: 1.5 }],
           isScore: true, isBigPlay: true,
         },
         playLog: [],
@@ -519,7 +541,7 @@ window.FantasyCast = window.FantasyCast || {};
         ],
       },
 
-      // ==================== NCAAM COLLEGE BASKETBALL: #2 DUKE @ #5 UNC ====================
+      // ==================== NCAAM: #2 DUKE @ #5 UNC ====================
       {
         id: 'ncaam-duke-unc',
         sport: 'NCAAM',
@@ -539,20 +561,19 @@ window.FantasyCast = window.FantasyCast || {};
         possession: 'away',
         shotClock: 19,
         shots: [
-          { x: 75, y: 24, made: true, teamSide: 'away', pts: 3 },
-          { x: 22, y: 68, made: true, teamSide: 'home', pts: 3 },
+          { x: 64, y: 20, made: true, teamSide: 'away', pts: 3 },
+          { x: 34, y: 78, made: true, teamSide: 'home', pts: 3 },
           { x: 84, y: 50, made: true, teamSide: 'away', pts: 2 },
           { x: 18, y: 46, made: false, teamSide: 'home', pts: 2 },
         ],
         winProbHome: 41,
-        winProbHistory: [52, 48, 45, 50, 44, 41],
+        winProbHistory: [52, 48, 45, 53, 50, 44, 41],
         lastPlay: {
           id: 'init-ncaam-1', sport: 'NCAAM', kind: 'dunk', result: 'made', teamSide: 'away', teamAbbr: 'DUKE',
-          clock: 'H2 6:44', fromX: 82, fromY: 46, assistX: 66, assistY: 28, rimX: 91, rimY: 50, pts: 2,
+          clock: 'H2 6:44', fromX: 84, fromY: 48, assistX: 66, assistY: 28, rimX: 91, rimY: 50, pts: 2,
           headline: 'DUNK • +2 PTS',
-          description: 'C. Flagg cuts backdoor off a feed from T. Proctor for a two-handed slam!',
+          description: 'C. Flagg cuts backdoor off a feed from T. Proctor for a two-handed slam.',
           primaryPlayerId: 'cbb-flagg', secondaryPlayerId: 'cbb-proctor',
-          fptsAwarded: [{ playerId: 'cbb-flagg', name: 'Cooper Flagg', delta: 2.0 }, { playerId: 'cbb-proctor', name: 'Tyrese Proctor', delta: 1.5 }],
           isScore: true, isBigPlay: true,
         },
         playLog: [],
@@ -566,7 +587,7 @@ window.FantasyCast = window.FantasyCast || {};
         ],
       },
 
-      // ==================== MLB GAME: NYY @ LAD ====================
+      // ==================== MLB: NYY @ LAD ====================
       {
         id: 'mlb-nyy-lad',
         sport: 'MLB',
@@ -595,9 +616,8 @@ window.FantasyCast = window.FantasyCast || {};
           id: 'init-mlb-1', sport: 'MLB', kind: 'double', result: 'hit', teamSide: 'home', teamAbbr: 'LAD',
           clock: 'BOT 7 • 1 OUT', landX: 78, landY: 24, exitVelo: 109, distance: 374,
           headline: 'RBI DOUBLE • 109 MPH',
-          description: 'S. Ohtani rips a 109 MPH laser into the right-center gap for a go-ahead RBI double!',
+          description: 'S. Ohtani rips a 109 MPH laser into the right-center gap for a go-ahead RBI double.',
           primaryPlayerId: 'mlb-ohtani', secondaryPlayerId: 'mlb-cole',
-          fptsAwarded: [{ playerId: 'mlb-ohtani', name: 'Shohei Ohtani', delta: 5.0 }],
           isScore: true, isBigPlay: true,
         },
         playLog: [],
@@ -611,7 +631,7 @@ window.FantasyCast = window.FantasyCast || {};
         ],
       },
 
-      // ==================== NHL GAME: EDM @ FLA ====================
+      // ==================== NHL: EDM @ FLA ====================
       {
         id: 'nhl-edm-fla',
         sport: 'NHL',
@@ -636,9 +656,8 @@ window.FantasyCast = window.FantasyCast || {};
           id: 'init-nhl-1', sport: 'NHL', kind: 'goal', result: 'goal', teamSide: 'away', teamAbbr: 'EDM',
           clock: 'P3 8:42', fromX: 74, fromY: 32, passX: 66, passY: 66, goalX: 92, goalY: 50,
           headline: 'GOAL • ONE-TIMER',
-          description: 'C. McDavid threads a cross-ice saucer pass to L. Draisaitl who blasts a one-timer top shelf!',
+          description: 'C. McDavid threads a cross-ice pass to L. Draisaitl for a one-timer goal.',
           primaryPlayerId: 'nhl-draisaitl', secondaryPlayerId: 'nhl-mcdavid',
-          fptsAwarded: [{ playerId: 'nhl-draisaitl', name: 'Leon Draisaitl', delta: 6.9 }, { playerId: 'nhl-mcdavid', name: 'Connor McDavid', delta: 4.0 }],
           isScore: true, isBigPlay: true,
         },
         playLog: [],
@@ -678,7 +697,7 @@ window.FantasyCast = window.FantasyCast || {};
 
     return {
       watchedPlayerIds: [
-        'nfl-allen',
+        'nfl-shakir',
         'nfl-kelce',
         'cfb-smith',
         'nba-tatum',
@@ -688,15 +707,10 @@ window.FantasyCast = window.FantasyCast || {};
       ],
       watchedTeamAbbrs: ['BUF', 'KC', 'ORE', 'OSU', 'DUKE', 'BOS', 'LAD', 'EDM'],
       activeSports: ['NFL', 'NCAAF', 'NBA', 'NCAAM', 'MLB', 'NHL'],
-      scoringFormat: 'PPR',
       theme: 'broadcast',
-      arenaStyle: 'analytic',        // 'analytic' | 'chalkboard' | 'broadcast'
-      scoreboardStyle: 'minimal',    // 'minimal' | 'compact' | 'broadcast'
-      animIntensity: 'subtle',       // 'subtle' | 'full' | 'static'
       playerColumns: playerCols,
       teamMetrics: teamMetrics,
       alertsEnabled: true,
-      redZoneAlerts: true,
       autoSwitchBigPlay: false,
     };
   };
