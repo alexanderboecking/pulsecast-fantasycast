@@ -1,0 +1,625 @@
+/* ==========================================================================
+   PULSECAST — Live ESPN Public API Adapter (CORS-Enabled, Zero API Key)
+   Fetches real NFL, NBA, MLB, NHL scoreboards, boxscores, plays & win prob
+   ========================================================================== */
+
+window.FantasyCast = window.FantasyCast || {};
+
+(function (FC) {
+  'use strict';
+
+  const BASE = 'https://site.api.espn.com/apis/site/v2/sports';
+  const SPORT_PATHS = {
+    NFL: 'football/nfl',
+    NBA: 'basketball/nba',
+    MLB: 'baseball/mlb',
+    NHL: 'hockey/nhl',
+  };
+
+  function safeNum(val) {
+    if (val == null || val === '' || val === '--') return 0;
+    const n = parseFloat(String(val).replace(/[^0-9.-]/g, ''));
+    return isNaN(n) ? 0 : n;
+  }
+
+  function safeColor(hex, fallback) {
+    if (!hex) return fallback;
+    const clean = String(hex).replace('#', '').trim();
+    if (/^[0-9a-fA-F]{6}$/.test(clean)) return '#' + clean;
+    return fallback;
+  }
+
+  function parseSplitFirst(val) {
+    if (!val) return 0;
+    const parts = String(val).split(/[-/]/);
+    return safeNum(parts[0]);
+  }
+
+  function parseSplitSecond(val) {
+    if (!val) return 0;
+    const parts = String(val).split(/[-/]/);
+    return safeNum(parts[1]);
+  }
+
+  function defaultTeamStats(sport) {
+    if (sport === 'NFL') return { totalYds: 0, passYds: 0, rushYds: 0, firstDowns: 0, thirdDownPct: 0, turnovers: 0, sacks: 0, redZoneTd: 0 };
+    if (sport === 'NBA') return { fgm: 0, fga: 0, fgPct: 0, tpMade: 0, rebounds: 0, assists: 0, fastBreakPts: 0, turnovers: 0, blocks: 0 };
+    if (sport === 'MLB') return { hits: 0, homeRuns: 0, strikeouts: 0, walks: 0, lob: 0, hardHit: 0 };
+    return { sog: 0, hits: 0, faceoffPct: 50, saves: 0, ppGoals: 0, blockedShots: 0 };
+  }
+
+  function parseEspnScoreboardEvent(ev, sport) {
+    const comp = (ev.competitions && ev.competitions[0]) || {};
+    const competitors = comp.competitors || [];
+    const awayComp = competitors.find((c) => c.homeAway === 'away') || competitors[0];
+    const homeComp = competitors.find((c) => c.homeAway === 'home') || competitors[1];
+    if (!awayComp || !homeComp) return null;
+
+    const statusObj = (comp.status && comp.status.type) || (ev.status && ev.status.type) || {};
+    const stateCode = statusObj.state || 'pre'; // 'pre' | 'in' | 'post'
+    const statusLabel = stateCode === 'in' ? 'LIVE' : stateCode === 'post' ? 'FINAL' : 'PRE';
+    const shortClock = statusObj.shortDetail || statusObj.detail || (comp.status && comp.status.displayClock) || statusLabel;
+
+    const awayTeam = awayComp.team || {};
+    const homeTeam = homeComp.team || {};
+    const awayRec = (awayComp.records && awayComp.records[0] && awayComp.records[0].summary) || '';
+    const homeRec = (homeComp.records && homeComp.records[0] && homeComp.records[0].summary) || '';
+
+    const sit = comp.situation || {};
+    const possTeamId = sit.possession || (sit.lastPlay && sit.lastPlay.team && sit.lastPlay.team.id);
+    const possession = possTeamId && String(possTeamId) === String(awayTeam.id) ? 'away' : 'home';
+
+    let ballOn = 50;
+    if (sport === 'NFL' && typeof sit.yardLine === 'number') {
+      // ESPN yardLine is yards from defending endzone or field yard; normalize into 0..100
+      ballOn = Math.max(1, Math.min(99, sit.yardLine));
+    }
+    const down = sit.down || 1;
+    const yardsToGo = sit.distance || 10;
+    const firstDownLine = possession === 'away'
+      ? Math.min(100, ballOn + yardsToGo)
+      : Math.max(0, ballOn - yardsToGo);
+
+    const game = {
+      id: `espn-${sport.toLowerCase()}-${ev.id}`,
+      espnEventId: String(ev.id),
+      isLiveApi: true,
+      sport,
+      status: statusLabel,
+      espnState: stateCode,
+      espnClockText: shortClock,
+      period: (comp.status && comp.status.period) || 1,
+      clockSec: 0,
+      half: shortClock.toUpperCase().includes('TOP') ? 'TOP' : 'BOT',
+      outs: sit.outs || 0,
+      balls: sit.balls || 0,
+      strikes: sit.strikes || 0,
+      bases: [!!sit.onFirst, !!sit.onSecond, !!sit.onThird],
+      shotClock: 24,
+      powerPlay: null,
+      away: {
+        espnId: String(awayTeam.id || ''),
+        abbr: awayTeam.abbreviation || 'AWY',
+        city: awayTeam.location || '',
+        name: awayTeam.shortDisplayName || awayTeam.name || 'Away',
+        record: awayRec,
+        color: safeColor(awayTeam.color, '#2563eb'),
+        color2: safeColor(awayTeam.alternateColor, '#94a3b8'),
+        score: safeNum(awayComp.score),
+        stats: defaultTeamStats(sport),
+      },
+      home: {
+        espnId: String(homeTeam.id || ''),
+        abbr: homeTeam.abbreviation || 'HME',
+        city: homeTeam.location || '',
+        name: homeTeam.shortDisplayName || homeTeam.name || 'Home',
+        record: homeRec,
+        color: safeColor(homeTeam.color, '#dc2626'),
+        color2: safeColor(homeTeam.alternateColor, '#94a3b8'),
+        score: safeNum(homeComp.score),
+        stats: defaultTeamStats(sport),
+      },
+      possession,
+      ballOn,
+      down,
+      yardsToGo,
+      firstDownLine,
+      drivePlays: [],
+      driveStart: ballOn,
+      shots: [],
+      lastPitch: { x: 50, y: 50, speed: 94, type: 'Live Feed', call: statusLabel },
+      winProbHome: 50,
+      winProbHistory: [50],
+      lastPlay: sit.lastPlay && sit.lastPlay.text
+        ? mapEspnPlay(sit.lastPlay, sport, awayTeam, homeTeam, shortClock, ballOn)
+        : {
+            id: `espn-init-${ev.id}`,
+            sport,
+            kind: sport === 'NFL' ? 'pass' : sport === 'NBA' ? 'drive' : sport === 'MLB' ? 'single' : 'save',
+            result: 'complete',
+            teamSide: possession,
+            teamAbbr: possession === 'away' ? (awayTeam.abbreviation || 'AWY') : (homeTeam.abbreviation || 'HME'),
+            clock: shortClock,
+            yards: 0,
+            fromYard: ballOn,
+            toYard: ballOn,
+            qbY: 50,
+            targetY: 50,
+            yacY: 50,
+            fromX: 50,
+            fromY: 50,
+            rimX: 91,
+            rimY: 50,
+            landX: 50,
+            landY: 45,
+            goalX: 91,
+            goalY: 50,
+            headline: statusLabel === 'PRE' ? `UPCOMING • ${shortClock}` : `${statusLabel} • ESPN FEED`,
+            description: statusLabel === 'PRE'
+              ? `${awayTeam.displayName || 'Away'} at ${homeTeam.displayName || 'Home'} — ${shortClock}.`
+              : `Synced live from ESPN (${awayTeam.abbreviation} ${awayComp.score} - ${homeComp.score} ${homeTeam.abbreviation}).`,
+            primaryPlayerId: null,
+            secondaryPlayerId: null,
+            fptsAwarded: [],
+            isScore: false,
+            isBigPlay: false,
+          },
+      playLog: [],
+      players: [],
+      summaryLoaded: false,
+    };
+
+    if (game.lastPlay) game.playLog = [game.lastPlay];
+    return game;
+  }
+
+  function mapEspnPlay(raw, sport, awayTeam, homeTeam, fallbackClock, fallbackYard) {
+    const text = raw.text || raw.shortText || 'Live play';
+    const lower = text.toLowerCase();
+    const teamId = raw.team && raw.team.id ? String(raw.team.id) : '';
+    const isAway = teamId && awayTeam && String(awayTeam.id) === teamId;
+    const teamSide = isAway ? 'away' : 'home';
+    const teamAbbr = isAway ? (awayTeam.abbreviation || 'AWY') : (homeTeam.abbreviation || 'HME');
+    const periodNum = (raw.period && raw.period.number) || '';
+    const clockVal = (raw.clock && raw.clock.displayValue) || '';
+    const clockStr = periodNum && clockVal ? `${FC.SPORTS[sport].periodLabel}${periodNum} ${clockVal}` : fallbackClock;
+    const isScore = !!raw.scoringPlay || lower.includes('touchdown') || lower.includes('home run') || lower.includes('goal');
+
+    if (sport === 'NFL') {
+      const yds = typeof raw.statYardage === 'number' ? raw.statYardage : 0;
+      const startYd = (raw.start && typeof raw.start.yardLine === 'number') ? raw.start.yardLine : (fallbackYard || 50);
+      const endYd = (raw.end && typeof raw.end.yardLine === 'number')
+        ? raw.end.yardLine
+        : Math.max(0, Math.min(100, startYd + (isAway ? yds : -yds)));
+      let kind = 'pass';
+      let result = isScore ? 'touchdown' : 'complete';
+      if (lower.includes('sack')) { kind = 'sack'; result = 'sack'; }
+      else if (lower.includes('intercept')) { kind = 'interception'; result = 'interception'; }
+      else if (lower.includes('field goal')) { kind = 'fg'; result = lower.includes('good') ? 'fg_good' : 'fg_miss'; }
+      else if (lower.includes('punt')) { kind = 'punt'; result = 'punt'; }
+      else if (lower.includes('incomplete')) { kind = 'pass'; result = 'incomplete'; }
+      else if (lower.includes('rush') || lower.includes('run') || lower.includes('scramble') || lower.includes('kneel')) {
+        kind = 'rush';
+        result = isScore ? 'touchdown' : yds < 0 ? 'loss' : 'gain';
+      }
+
+      const seed = Math.abs(String(raw.id || text).split('').reduce((a, c) => a + c.charCodeAt(0), 0));
+      const targetY = 18 + (seed % 64);
+
+      return {
+        id: 'espn-play-' + (raw.id || seed),
+        sport: 'NFL',
+        kind,
+        result,
+        teamSide,
+        teamAbbr,
+        clock: clockStr,
+        yards: yds,
+        fromYard: Math.max(0, Math.min(100, startYd)),
+        toYard: Math.max(0, Math.min(100, endYd)),
+        qbY: 50,
+        targetY,
+        yacY: targetY,
+        headline: isScore
+          ? `SCORING PLAY! ${yds ? (yds > 0 ? '+' + yds : yds) + ' YDS' : ''}`
+          : (raw.type && raw.type.text ? raw.type.text.toUpperCase() : `${yds >= 0 ? '+' : ''}${yds} YDS`),
+        description: text,
+        primaryPlayerId: null,
+        secondaryPlayerId: null,
+        fptsAwarded: [],
+        isScore,
+        isBigPlay: isScore || Math.abs(yds) >= 18,
+      };
+    }
+
+    if (sport === 'NBA') {
+      const isTimeout = lower.includes('timeout');
+      const isFoul = lower.includes('foul');
+      const isReb = lower.includes('rebound');
+      const isSub = lower.includes('enters the game');
+      const isThree = lower.includes('three point') || lower.includes('3-pt') || lower.includes('3pt');
+      const isMiss = lower.includes('misses') || lower.includes('missed') || lower.includes('block');
+      const isSteal = lower.includes('steal') || lower.includes('turnover');
+      const isDunk = lower.includes('dunk') || lower.includes('alley oop');
+      const isNonShot = isTimeout || isFoul || isReb || isSub;
+      const madeScore = !!raw.scoringPlay || (typeof raw.scoreValue === 'number' && raw.scoreValue > 0);
+      const pts = (!madeScore || isMiss || isSteal || isNonShot)
+        ? 0
+        : (typeof raw.scoreValue === 'number' && raw.scoreValue > 0 ? raw.scoreValue : (isThree ? 3 : lower.includes('free throw') ? 1 : 2));
+      const coord = raw.coordinate || {};
+      const seed = Math.abs(String(raw.id || text).split('').reduce((a, c) => a + c.charCodeAt(0), 0));
+      const fromX = typeof coord.x === 'number' && coord.x >= 0 && coord.x <= 100
+        ? (isAway ? 55 + (coord.x % 35) : 10 + (coord.x % 35))
+        : (isAway ? (isThree ? 66 : 80) : (isThree ? 34 : 20));
+      const fromY = typeof coord.y === 'number' && coord.y >= 0 && coord.y <= 100
+        ? Math.max(14, Math.min(86, coord.y))
+        : (20 + (seed % 60));
+
+      const headline = isTimeout ? 'TIMEOUT'
+        : isFoul ? 'FOUL'
+        : isReb ? 'REBOUND'
+        : isSub ? 'SUBSTITUTION'
+        : isSteal ? 'TURNOVER / STEAL'
+        : isMiss ? 'MISSED SHOT'
+        : pts === 3 ? '3-POINTER MADE! +3'
+        : isDunk && pts > 0 ? 'DUNK! +2'
+        : pts > 0 ? `+${pts} PTS`
+        : ((raw.type && raw.type.text) ? raw.type.text.toUpperCase() : 'LIVE PLAY');
+
+      return {
+        id: 'espn-play-' + (raw.id || seed),
+        sport: 'NBA',
+        kind: isSteal || isNonShot ? 'steal' : isDunk ? 'dunk' : isThree ? '3pt' : 'drive',
+        result: isSteal ? 'turnover' : (isMiss || pts === 0) ? 'miss' : 'made',
+        teamSide,
+        teamAbbr,
+        clock: clockStr,
+        fromX,
+        fromY,
+        assistX: lower.includes('assists') ? (isAway ? 58 : 42) : null,
+        assistY: lower.includes('assists') ? 50 : null,
+        rimX: isAway ? 91 : 9,
+        rimY: 50,
+        pts,
+        headline,
+        description: text,
+        primaryPlayerId: null,
+        secondaryPlayerId: null,
+        fptsAwarded: [],
+        isScore: pts > 0,
+        isBigPlay: pts === 3 || (isDunk && pts > 0) || isSteal,
+      };
+    }
+
+    if (sport === 'MLB') {
+      const isHr = lower.includes('homered') || lower.includes('home run');
+      const isDouble = lower.includes('doubled') || lower.includes('double');
+      const isSingle = lower.includes('singled') || lower.includes('single');
+      const isWalk = lower.includes('walked') || lower.includes('walk');
+      const isK = lower.includes('struck out') || lower.includes('strikeout');
+      const seed = Math.abs(String(raw.id || text).split('').reduce((a, c) => a + c.charCodeAt(0), 0));
+
+      return {
+        id: 'espn-play-' + (raw.id || seed),
+        sport: 'MLB',
+        kind: isHr ? 'hr' : isDouble ? 'double' : isSingle ? 'single' : isWalk ? 'walk' : isK ? 'strikeout' : 'out',
+        result: isHr ? 'hr' : (isDouble || isSingle) ? 'hit' : isWalk ? 'walk' : 'out',
+        teamSide,
+        teamAbbr,
+        clock: clockStr,
+        landX: 18 + (seed % 64),
+        landY: isHr ? 10 : isDouble ? 24 : 42,
+        exitVelo: 0,
+        distance: 0,
+        headline: isHr ? 'HOME RUN!' : isDouble ? 'DOUBLE' : isSingle ? 'SINGLE' : isWalk ? 'WALK' : isK ? 'STRIKEOUT' : 'IN PLAY',
+        description: text,
+        primaryPlayerId: null,
+        secondaryPlayerId: null,
+        fptsAwarded: [],
+        isScore: isScore || isHr,
+        isBigPlay: isHr || isDouble || isK,
+      };
+    }
+
+    // NHL
+    const isGoal = lower.includes('goal') && !lower.includes('goaltender');
+    const isHit = lower.includes('hit');
+    const seed = Math.abs(String(raw.id || text).split('').reduce((a, c) => a + c.charCodeAt(0), 0));
+    return {
+      id: 'espn-play-' + (raw.id || seed),
+      sport: 'NHL',
+      kind: isGoal ? 'goal' : isHit ? 'hit' : 'save',
+      result: isGoal ? 'goal' : isHit ? 'hit' : 'save',
+      teamSide,
+      teamAbbr,
+      clock: clockStr,
+      fromX: isAway ? 74 : 26,
+      fromY: 24 + (seed % 52),
+      passX: isGoal ? (isAway ? 64 : 36) : null,
+      passY: isGoal ? 58 : null,
+      goalX: isAway ? 91 : 9,
+      goalY: 50,
+      headline: isGoal ? 'GOAL!' : isHit ? 'BODY CHECK' : 'SHOT / SAVE',
+      description: text,
+      primaryPlayerId: null,
+      secondaryPlayerId: null,
+      fptsAwarded: [],
+      isScore: isGoal,
+      isBigPlay: isGoal,
+    };
+  }
+
+  function hydrateTeamStatsFromSummary(game, summary) {
+    const teamsArr = (summary.boxscore && summary.boxscore.teams) || [];
+    teamsArr.forEach((tBlock) => {
+      const tid = tBlock.team && String(tBlock.team.id);
+      const target = tid === game.away.espnId ? game.away : tid === game.home.espnId ? game.home : null;
+      if (!target) return;
+
+      const statMap = {};
+      (tBlock.statistics || []).forEach((st) => {
+        if (st.name) statMap[st.name.toLowerCase()] = st.displayValue;
+        if (st.label) statMap[st.label.toLowerCase()] = st.displayValue;
+      });
+
+      if (game.sport === 'NFL') {
+        target.stats.totalYds = safeNum(statMap.totalyards || statMap['total yards']);
+        target.stats.passYds = safeNum(statMap.netpassingyards || statMap.passingyards || statMap['passing']);
+        target.stats.rushYds = safeNum(statMap.rushingyards || statMap['rushing']);
+        target.stats.firstDowns = safeNum(statMap.firstdowns || statMap['1st downs']);
+        target.stats.turnovers = safeNum(statMap.turnovers);
+        const eff = statMap.thirddowneff || statMap['3rd down efficiency'];
+        if (eff && String(eff).includes('-')) {
+          const made = parseSplitFirst(eff);
+          const att = parseSplitSecond(eff);
+          target.stats.thirdDownPct = att > 0 ? Math.round((made / att) * 100) : 0;
+        }
+      } else if (game.sport === 'NBA') {
+        target.stats.fgPct = safeNum(statMap.fieldgoalpct || statMap['field goal %']);
+        target.stats.tpMade = parseSplitFirst(statMap['threepointfieldgoalsmade-threepointfieldgoalsattempted'] || statMap['3pt']);
+        target.stats.rebounds = safeNum(statMap.totalrebounds || statMap.rebounds);
+        target.stats.assists = safeNum(statMap.assists);
+        target.stats.fastBreakPts = safeNum(statMap.fastbreakpoints || statMap['fast break points']);
+        target.stats.turnovers = safeNum(statMap.turnovers || statMap.totalturnovers);
+        target.stats.blocks = safeNum(statMap.blocks);
+      } else if (game.sport === 'MLB') {
+        target.stats.hits = safeNum(statMap.hits);
+        target.stats.homeRuns = safeNum(statMap.homeruns || statMap['home runs']);
+        target.stats.strikeouts = safeNum(statMap.strikeouts);
+        target.stats.walks = safeNum(statMap.walks || statMap.baseonballs);
+        target.stats.lob = safeNum(statMap.leftonbase || statMap.lob);
+      } else if (game.sport === 'NHL') {
+        target.stats.sog = safeNum(statMap.shots || statMap.shotstotal || statMap['shots on goal']);
+        target.stats.hits = safeNum(statMap.hits);
+        target.stats.faceoffPct = safeNum(statMap.faceoffpercent || statMap['faceoff %']) || 50;
+        target.stats.saves = safeNum(statMap.saves);
+        target.stats.ppGoals = safeNum(statMap.powerplaygoals);
+        target.stats.blockedShots = safeNum(statMap.blockedshots);
+      }
+    });
+  }
+
+  function hydratePlayersFromSummary(game, summary, scoringFormat) {
+    const blocks = (summary.boxscore && summary.boxscore.players) || [];
+    const byId = new Map();
+
+    function getOrCreate(ath, teamAbbr) {
+      const pid = `espn-${game.sport.toLowerCase()}-${ath.id || ath.displayName}`;
+      if (!byId.has(pid)) {
+        const baseStats = game.sport === 'NFL'
+          ? { fpts: 0, passYds: 0, passTd: 0, rushYds: 0, rushTd: 0, rec: 0, recYds: 0, recTd: 0, tgt: 0, td: 0, airYds: 0, int: 0 }
+          : game.sport === 'NBA'
+            ? { fpts: 0, pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, tpm: 0, fgm: 0, fga: 0, fgPct: 0, tov: 0 }
+            : game.sport === 'MLB'
+              ? { fpts: 0, hits: 0, ab: 0, hr: 0, rbi: 0, runs: 0, bb: 0, so: 0, er: 0, exitVelo: 0 }
+              : { fpts: 0, goals: 0, assists: 0, pts: 0, sog: 0, hits: 0, saves: 0, blk: 0 };
+
+        byId.set(pid, {
+          id: pid,
+          name: ath.displayName || ath.shortName || 'Player',
+          num: ath.jersey || '0',
+          pos: (ath.position && ath.position.abbreviation) || '—',
+          teamAbbr,
+          sport: game.sport,
+          stats: baseStats,
+          lastDelta: 0,
+          lastPlayAt: 0,
+          fptsHistory: [],
+          plays: [],
+        });
+      }
+      return byId.get(pid);
+    }
+
+    blocks.forEach((teamBlock) => {
+      const teamAbbr = (teamBlock.team && teamBlock.team.abbreviation) || 'TM';
+      (teamBlock.statistics || []).forEach((cat) => {
+        const catName = (cat.name || cat.type || '').toLowerCase();
+        const labels = (cat.labels || cat.names || []).map((l) => String(l).toUpperCase());
+
+        (cat.athletes || []).forEach((row) => {
+          if (!row.athlete || row.didNotPlay) return;
+          const vals = row.stats || [];
+          if (!vals.length) return;
+          const p = getOrCreate(row.athlete, teamAbbr);
+          const getVal = (lbls) => {
+            for (const lb of lbls) {
+              const i = labels.indexOf(lb);
+              if (i >= 0 && vals[i] != null) return vals[i];
+            }
+            return null;
+          };
+
+          if (game.sport === 'NFL') {
+            if (catName.includes('pass')) {
+              p.stats.passYds += safeNum(getVal(['YDS']));
+              p.stats.passTd += safeNum(getVal(['TD']));
+              p.stats.int += safeNum(getVal(['INT']));
+              p.stats.td += safeNum(getVal(['TD']));
+            } else if (catName.includes('rush')) {
+              p.stats.rushYds += safeNum(getVal(['YDS']));
+              p.stats.rushTd += safeNum(getVal(['TD']));
+              p.stats.td += safeNum(getVal(['TD']));
+            } else if (catName.includes('receiv')) {
+              p.stats.rec += safeNum(getVal(['REC']));
+              p.stats.recYds += safeNum(getVal(['YDS']));
+              p.stats.recTd += safeNum(getVal(['TD']));
+              p.stats.tgt += safeNum(getVal(['TGTS', 'TGT']));
+              p.stats.td += safeNum(getVal(['TD']));
+            }
+          } else if (game.sport === 'NBA') {
+            p.stats.pts = safeNum(getVal(['PTS']));
+            p.stats.reb = safeNum(getVal(['REB']));
+            p.stats.ast = safeNum(getVal(['AST']));
+            p.stats.stl = safeNum(getVal(['STL']));
+            p.stats.blk = safeNum(getVal(['BLK']));
+            p.stats.tov = safeNum(getVal(['TO', 'TOV']));
+            p.stats.tpm = parseSplitFirst(getVal(['3PT', '3PM-A']));
+            const fg = getVal(['FG']);
+            if (fg) {
+              p.stats.fgm = parseSplitFirst(fg);
+              p.stats.fga = parseSplitSecond(fg);
+              p.stats.fgPct = p.stats.fga > 0 ? Math.round((p.stats.fgm / p.stats.fga) * 100) : 0;
+            }
+          } else if (game.sport === 'MLB') {
+            if (catName.includes('pitch')) {
+              p.pos = 'P';
+              p.stats.so = safeNum(getVal(['K', 'SO']));
+              p.stats.bb = safeNum(getVal(['BB']));
+              p.stats.er = safeNum(getVal(['ER']));
+            } else {
+              p.stats.ab = safeNum(getVal(['AB']));
+              p.stats.hits = safeNum(getVal(['H']));
+              p.stats.hr = safeNum(getVal(['HR']));
+              p.stats.rbi = safeNum(getVal(['RBI']));
+              p.stats.runs = safeNum(getVal(['R']));
+              p.stats.bb = safeNum(getVal(['BB']));
+              p.stats.so = safeNum(getVal(['K', 'SO']));
+            }
+          } else if (game.sport === 'NHL') {
+            if (catName.includes('goalie')) {
+              p.pos = 'G';
+              p.stats.saves = safeNum(getVal(['SV', 'SAVES']));
+            } else {
+              p.stats.goals = safeNum(getVal(['G']));
+              p.stats.assists = safeNum(getVal(['A']));
+              p.stats.pts = p.stats.goals + p.stats.assists;
+              p.stats.sog = safeNum(getVal(['S', 'SOG']));
+              p.stats.hits = safeNum(getVal(['HT', 'HITS', 'HIT']));
+              p.stats.blk = safeNum(getVal(['BS', 'BLK']));
+            }
+          }
+        });
+      });
+    });
+
+    const list = Array.from(byId.values()).map((p) => {
+      p.stats.fpts = FC.calcFantasyPoints(p, scoringFormat);
+      p.fptsHistory = [Math.max(0, +(p.stats.fpts * 0.45).toFixed(1)), Math.max(0, +(p.stats.fpts * 0.78).toFixed(1)), p.stats.fpts];
+      return p;
+    });
+
+    list.sort((a, b) => b.stats.fpts - a.stats.fpts);
+    game.players = list.slice(0, 22);
+  }
+
+  FC.fetchLiveScoreboards = async function () {
+    const sports = ['NFL', 'NBA', 'MLB', 'NHL'];
+    const results = await Promise.allSettled(
+      sports.map(async (sp) => {
+        const res = await fetch(`${BASE}/${SPORT_PATHS[sp]}/scoreboard`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        const events = (json.events || []).map((ev) => parseEspnScoreboardEvent(ev, sp)).filter(Boolean);
+        // Prioritize LIVE ('in'), then FINAL ('post'), then upcoming ('pre')
+        const rank = { in: 0, post: 1, pre: 2 };
+        events.sort((a, b) => (rank[a.espnState] ?? 3) - (rank[b.espnState] ?? 3));
+        return events.slice(0, 4);
+      })
+    );
+
+    const allGames = [];
+    results.forEach((r) => {
+      if (r.status === 'fulfilled' && Array.isArray(r.value)) {
+        allGames.push(...r.value);
+      }
+    });
+    // Sort across all sports so currently LIVE ('in') games appear first!
+    const globalRank = { in: 0, post: 1, pre: 2 };
+    allGames.sort((a, b) => (globalRank[a.espnState] ?? 3) - (globalRank[b.espnState] ?? 3));
+    return allGames;
+  };
+
+  FC.fetchLiveGameSummary = async function (game, scoringFormat) {
+    if (!game || !game.espnEventId) return game;
+    const path = SPORT_PATHS[game.sport];
+    if (!path) return game;
+
+    const res = await fetch(`${BASE}/${path}/summary?event=${encodeURIComponent(game.espnEventId)}`);
+    if (!res.ok) throw new Error(`Summary HTTP ${res.status}`);
+    const summary = await res.json();
+
+    hydrateTeamStatsFromSummary(game, summary);
+    hydratePlayersFromSummary(game, summary, scoringFormat);
+
+    // Win probability
+    if (Array.isArray(summary.winprobability) && summary.winprobability.length) {
+      const wp = summary.winprobability;
+      const sampled = [];
+      const step = Math.max(1, Math.floor(wp.length / 20));
+      for (let i = 0; i < wp.length; i += step) {
+        sampled.push(Math.round((wp[i].homeWinPercentage || 0.5) * 100));
+      }
+      const last = Math.round((wp[wp.length - 1].homeWinPercentage || 0.5) * 100);
+      if (sampled[sampled.length - 1] !== last) sampled.push(last);
+      game.winProbHome = last;
+      game.winProbHistory = sampled;
+    }
+
+    // Plays & Drives
+    const awayTeamObj = { id: game.away.espnId, abbreviation: game.away.abbr };
+    const homeTeamObj = { id: game.home.espnId, abbreviation: game.home.abbr };
+    let rawPlays = [];
+
+    if (game.sport === 'NFL' && summary.drives) {
+      const drives = [...(summary.drives.previous || [])];
+      if (summary.drives.current) drives.push(summary.drives.current);
+      if (drives.length) {
+        const latestDrive = drives[drives.length - 1];
+        game.drivePlays = (latestDrive.plays || []).slice(-12).map((pl) => ({
+          type: 'play',
+          yds: pl.statYardage || 0,
+          text: pl.text || '',
+          result: pl.scoringPlay ? 'score' : (pl.statYardage || 0) < 0 ? 'loss' : 'gain',
+        }));
+      }
+      drives.forEach((d) => {
+        if (Array.isArray(d.plays)) rawPlays.push(...d.plays);
+      });
+    } else if (Array.isArray(summary.plays)) {
+      rawPlays = summary.plays;
+    }
+
+    if (rawPlays.length) {
+      const recent = rawPlays.slice(-30).reverse();
+      const mapped = recent.map((rp) => mapEspnPlay(rp, game.sport, awayTeamObj, homeTeamObj, game.espnClockText, game.ballOn));
+      game.playLog = mapped;
+      game.lastPlay = mapped[0];
+      if (game.sport === 'NFL' && typeof mapped[0].toYard === 'number') {
+        game.ballOn = mapped[0].toYard;
+      }
+      if (game.sport === 'NBA') {
+        game.shots = mapped.slice(0, 14).map((p) => ({
+          x: p.fromX,
+          y: p.fromY,
+          made: p.result === 'made',
+          teamSide: p.teamSide,
+          pts: p.pts || 2,
+        }));
+      }
+    }
+
+    game.summaryLoaded = true;
+    return game;
+  };
+})(window.FantasyCast);
