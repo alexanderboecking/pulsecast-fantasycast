@@ -15,10 +15,17 @@ window.FantasyCast = window.FantasyCast || {};
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return defaults;
       const parsed = JSON.parse(raw);
-      return Object.assign({}, defaults, parsed, {
+      const merged = Object.assign({}, defaults, parsed, {
         playerColumns: Object.assign({}, defaults.playerColumns, parsed.playerColumns || {}),
         teamMetrics: Object.assign({}, defaults.teamMetrics, parsed.teamMetrics || {}),
       });
+      // Ensure newly added college sports are included for returning users
+      if (Array.isArray(merged.activeSports)) {
+        ['NCAAF', 'NCAAM'].forEach((cs) => {
+          if (!merged.activeSports.includes(cs)) merged.activeSports.push(cs);
+        });
+      }
+      return merged;
     } catch (e) {
       return defaults;
     }
@@ -62,8 +69,11 @@ window.FantasyCast = window.FantasyCast || {};
     boardWatchedOnly: false,
     teamsFollowedOnly: false,
 
-    // Overlays
+    // Overlays & Player Visual State
     themeMenuOpen: false,
+    stagePlayerMapId: null,
+    visFilter: 'all',
+    visSelectedEventId: null,
     spotlightPlayerId: null,
     customizeOpen: false,
     customizeTab: 'players',
@@ -375,6 +385,49 @@ window.FantasyCast = window.FantasyCast || {};
         return;
       }
 
+      // 0c. Arena Style, Scoreboard Style, Animation Motion, Player Visual Filters
+      const setArena = target.closest('[data-set-arena-style]');
+      if (setArena) {
+        state.prefs.arenaStyle = setArena.dataset.setArenaStyle;
+        savePrefs(state.prefs);
+        renderAll(true, false);
+        return;
+      }
+      const setSb = target.closest('[data-set-sb-style]');
+      if (setSb) {
+        state.prefs.scoreboardStyle = setSb.dataset.setSbStyle;
+        savePrefs(state.prefs);
+        renderAll(true, false);
+        return;
+      }
+      const setAnim = target.closest('[data-set-anim]');
+      if (setAnim) {
+        state.prefs.animIntensity = setAnim.dataset.setAnim;
+        savePrefs(state.prefs);
+        renderAll(true, false);
+        return;
+      }
+      if (target.closest('[data-clear-stage-player]')) {
+        state.stagePlayerMapId = null;
+        state.visSelectedEventId = null;
+        renderAll();
+        return;
+      }
+      const visFilterBtn = target.closest('[data-vis-filter]');
+      if (visFilterBtn) {
+        state.visFilter = visFilterBtn.dataset.visFilter;
+        state.visSelectedEventId = null;
+        renderAll();
+        return;
+      }
+      const visNode = target.closest('[data-select-vis-event]');
+      if (visNode) {
+        const evId = visNode.dataset.selectVisEvent;
+        state.visSelectedEventId = state.visSelectedEventId === evId ? null : evId;
+        renderAll();
+        return;
+      }
+
       // 1. Toggle Watch Player
       const watchPlayerBtn = target.closest('[data-toggle-watch-player]');
       if (watchPlayerBtn) {
@@ -419,6 +472,9 @@ window.FantasyCast = window.FantasyCast || {};
       const selectGameBtn = target.closest('[data-select-game]');
       if (selectGameBtn) {
         state.activeGameId = selectGameBtn.dataset.selectGame;
+        state.stagePlayerMapId = null;
+        state.visFilter = 'all';
+        state.visSelectedEventId = null;
         state.replayPlayId = null;
         state.animNonce += 1;
         if (state.view !== 'cast' && state.view !== 'multicast') state.view = 'cast';
@@ -428,13 +484,19 @@ window.FantasyCast = window.FantasyCast || {};
         return;
       }
 
-      // 5. Sport filter pills
+      // 5. Sport filter pills (ALL, PRO, COLLEGE, or individual sport)
       const sportPill = target.closest('[data-sport-filter]');
       if (sportPill) {
         state.sportFilter = sportPill.dataset.sportFilter;
-        const matching = state.games.filter((g) => state.prefs.activeSports.includes(g.sport) && (state.sportFilter === 'ALL' || g.sport === state.sportFilter));
+        const matching = state.games.filter((g) => {
+          if (!state.prefs.activeSports.includes(g.sport)) return false;
+          if (state.sportFilter === 'PRO') return FC.SPORTS[g.sport]?.level === 'PRO';
+          if (state.sportFilter === 'COLLEGE') return FC.SPORTS[g.sport]?.level === 'COLLEGE';
+          return state.sportFilter === 'ALL' || g.sport === state.sportFilter;
+        });
         if (matching.length && !matching.some((g) => g.id === state.activeGameId)) {
           state.activeGameId = matching[0].id;
+          state.stagePlayerMapId = null;
           state.replayPlayId = null;
           state.animNonce += 1;
           if (matching[0].isLiveApi && !matching[0].summaryLoaded) hydrateLiveGame(matching[0]);
@@ -497,6 +559,8 @@ window.FantasyCast = window.FantasyCast || {};
       const openPlayerEl = target.closest('[data-open-player]');
       if (openPlayerEl) {
         state.spotlightPlayerId = openPlayerEl.dataset.openPlayer;
+        state.visFilter = 'all';
+        state.visSelectedEventId = null;
         FC.renderSpotlight(state);
         return;
       }
@@ -641,6 +705,16 @@ window.FantasyCast = window.FantasyCast || {};
         state.teamsFollowedOnly = teamsF.dataset.teamsFilter === 'followed';
         renderAll();
         return;
+      }
+    });
+
+    // Select dropdowns (Stage Player Map selector)
+    document.addEventListener('change', (e) => {
+      if (e.target.id === 'stagePlayerSelect') {
+        state.stagePlayerMapId = e.target.value || null;
+        state.visFilter = 'all';
+        state.visSelectedEventId = null;
+        renderAll();
       }
     });
 
