@@ -281,15 +281,6 @@ window.FantasyCast = window.FantasyCast || {};
       const ry = cy(play.rimY || 50);
       const teamCol = game[play.teamSide].color;
 
-      if (play.assistX != null && play.assistY != null) {
-        const ax = cx(play.assistX);
-        const ay = cy(play.assistY);
-        playAnim += `
-          <circle cx="${ax}" cy="${ay}" r="4" fill="${pal.text}" />
-          <line x1="${ax}" y1="${ay}" x2="${sx}" y2="${sy}" stroke="${pal.line}" stroke-width="1.8" stroke-dasharray="5 4" class="play-path-draw" />
-        `;
-      }
-
       if (play.kind === 'steal') {
         playAnim += `<circle cx="${sx}" cy="${sy}" r="6.5" fill="${pal.warn}" stroke="#fff" stroke-width="1.6" />`;
       } else {
