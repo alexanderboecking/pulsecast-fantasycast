@@ -1,8 +1,17 @@
 # PulseCast — Live Multi-Sport FantasyCast
 
-A customizable, ESPN FantasyCast-inspired live multi-sport web app for watching live sports through animated play-by-play visualizers, player stats, and team stats across **NFL**, **NBA**, **MLB**, and **NHL**.
+A customizable, multi-sport FantasyCast web app for watching live **Pro & College** sports (**NFL**, **NCAAF**, **NBA**, **NCAAM**, **MLB**, **NHL**) with customizable visual styles, per-player X's & O's shot charts, WR target/catch/YAC/drop field maps, and live ESPN stats.
+
+**Live Website:** https://alexanderboecking.github.io/pulsecast-fantasycast/
 
 ## Features
+
+- **Pro + College Coverage**: NFL, **College Football (NCAAF)**, NBA, **College Basketball (NCAAM)**, MLB, and NHL — with quick `ALL` / `PRO` / `COLLEGE` filters.
+- **Customizable Non-Videogamy Visuals & Scoreboards**: Choose your field/arena style (**Tactical Analytic**, **Coach's X & O Chalkboard**, or **Broadcast Live**), scoreboard header (**Minimal Wire**, **Compact Bar**, or **Broadcast Banner**), and animation intensity (**Subtle**, **Full Motion**, or **Static**).
+- **Per-Player Advanced Visual Analytics**: Inspect any player on the main stage or in the Player Spotlight Drawer:
+  - **Football (NFL & NCAAF)**: Route & Target Map plotting Line of Scrimmage, Air Target, Catch Spot (`●`), YAC Run vector, Tackle/Down spot (`■`), Drops/Incompletions (`✕`), and TDs (`★`) with Air vs. YAC splits.
+  - **Basketball (NBA & NCAAM)**: Half-court X's & O's Shot Chart (`O` 2PT makes, `⊙` 3PT makes, `✕` misses) with live FG / 3PT / 2PT efficiency splits.
+  - **Baseball & Hockey**: Individual spray charts, pitcher strike-zone plots, and attacking-zone shot maps.
 
 - **Live Animated Sports Visualizers**
   - **NFL Football Field**: 100-yard turf with team endzones, Line of Scrimmage & 1st Down lines, Red Zone glow, curved passing arcs with flying football, rushing trails, yardage gain/loss highlights, touchdown celebrations, sacks, interceptions, and drive progression nodes.
