@@ -1,9 +1,15 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="broadcast">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PulseCast — Live Multi-Sport FantasyCast</title>
+  <meta name="description" content="Watch live NFL, NBA, MLB, and NHL games with ESPN FantasyCast-style play animations, customizable player & team stat boards, and real-time ESPN stats." />
+  <meta property="og:title" content="PulseCast — Live Multi-Sport FantasyCast" />
+  <meta property="og:description" content="Animated live play-by-play fields, courts, diamonds, and rinks with customizable player stats, team stats, and live ESPN feeds." />
+  <meta property="og:type" content="website" />
+  <meta name="theme-color" content="#080b10" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Ccircle cx='20' cy='20' r='7' fill='%23ef4444'/%3E%3Cpath d='M16 44 Q32 18 48 34' fill='none' stroke='%2338bdf8' stroke-width='5' stroke-linecap='round'/%3E%3Ccircle cx='48' cy='34' r='5' fill='%23f59e0b'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;0,800;1,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -30,8 +36,44 @@
       </div>
 
       <div class="header-actions">
-        <button class="btn-customize" id="openCustomizeBtn" title="Customize players, teams, stats & scoring">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <!-- UI THEME SWITCHER MENU -->
+        <div class="theme-menu-wrap" id="themeMenuWrap">
+          <button class="btn-theme-trigger" id="themeMenuBtn" aria-haspopup="true" aria-expanded="false" title="Switch UI Style">
+            <span class="theme-swatch-dot" id="activeThemeDot"></span>
+            <span class="theme-btn-label" id="activeThemeLabel">Broadcast</span>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div class="theme-dropdown hidden" id="themeDropdown" role="menu" aria-label="Select UI Style">
+            <div class="theme-dropdown-title">INTERFACE STYLE</div>
+            <button class="theme-option" data-set-theme="broadcast" role="menuitem">
+              <span class="theme-preview swatch-broadcast"></span>
+              <span class="theme-option-copy">
+                <span class="theme-option-name">Broadcast Dark</span>
+                <span class="theme-option-desc">ESPN obsidian studio &amp; stadium glow</span>
+              </span>
+              <span class="theme-check">✓</span>
+            </button>
+            <button class="theme-option" data-set-theme="editorial" role="menuitem">
+              <span class="theme-preview swatch-editorial"></span>
+              <span class="theme-option-copy">
+                <span class="theme-option-name">Streamlined Light</span>
+                <span class="theme-option-desc">Crisp white canvas, straight gray lines</span>
+              </span>
+              <span class="theme-check">✓</span>
+            </button>
+            <button class="theme-option" data-set-theme="twilight" role="menuitem">
+              <span class="theme-preview swatch-twilight"></span>
+              <span class="theme-option-copy">
+                <span class="theme-option-name">Twilight Slate</span>
+                <span class="theme-option-desc">Mid-tone steel slate &amp; sharp cyan accents</span>
+              </span>
+              <span class="theme-check">✓</span>
+            </button>
+          </div>
+        </div>
+
+        <button class="btn-customize" id="openCustomizeBtn" title="Customize players, teams, stats &amp; scoring">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           <span>Customize</span>
           <span class="badge-count" id="watchedCountBadge">0</span>
         </button>
@@ -60,12 +102,22 @@
       </div>
 
       <div class="sim-controls">
+        <!-- DATA SOURCE SWITCH: DEMO SIM vs LIVE ESPN -->
+        <div class="source-switch" id="dataSourceSwitch" role="group" aria-label="Data source">
+          <button class="source-btn active" data-source="sim" title="Built-in interactive play-by-play simulation">
+            <span class="source-dot sim"></span>Demo Sim
+          </button>
+          <button class="source-btn" data-source="live" title="Fetch real live scores, boxscores &amp; plays from ESPN">
+            <span class="source-dot live"></span>Live ESPN
+          </button>
+        </div>
+
         <div class="live-status-pill" id="liveStatusPill">
           <span class="live-dot"></span>
           <span id="liveStatusLabel">LIVE STREAM</span>
         </div>
 
-        <div class="control-group">
+        <div class="control-group" id="simActionButtons">
           <button class="ctrl-btn" id="playPauseBtn" title="Play / Pause live plays (Space)">
             <svg id="playPauseIcon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
             <span id="playPauseText">Pause</span>
@@ -79,6 +131,13 @@
           <button class="ctrl-btn ctrl-btn-highlight" id="bigPlayBtn" title="Trigger a highlight / scoring play in active game (B)">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
             <span>Big Play</span>
+          </button>
+        </div>
+
+        <div class="control-group hidden" id="liveActionButtons">
+          <button class="ctrl-btn ctrl-btn-accent" id="refreshLiveBtn" title="Fetch latest scores, stats &amp; plays from ESPN now">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            <span id="refreshLiveText">Sync ESPN</span>
           </button>
         </div>
 
@@ -122,6 +181,7 @@
   <!-- Scripts (classic deferred order works seamlessly on both file:// and http://) -->
   <script defer src="js/data.js"></script>
   <script defer src="js/engine.js"></script>
+  <script defer src="js/liveApi.js"></script>
   <script defer src="js/visualizers.js"></script>
   <script defer src="js/ui.js"></script>
   <script defer src="js/app.js"></script>
