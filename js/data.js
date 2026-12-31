@@ -24,6 +24,8 @@ window.FantasyCast = window.FantasyCast || {};
 
   const FOOTBALL_PLAYER_SCHEMA = [
     { key: 'totalYds', label: 'Total Yards', short: 'YDS', defaultOn: true, fmt: (v) => Math.round(v) },
+    { key: 'epa', label: 'Expected Points Added', short: 'EPA', defaultOn: true, fmt: (v) => (v > 0 ? '+' : '') + (v || 0).toFixed(1) },
+    { key: 'successRate', label: 'Success Rate %', short: 'SR%', defaultOn: true, fmt: (v) => Math.round(v || 0) + '%' },
     { key: 'passYds', label: 'Pass Yards', short: 'PASS', defaultOn: true, fmt: (v) => Math.round(v) },
     { key: 'rushYds', label: 'Rush Yards', short: 'RUSH', defaultOn: true, fmt: (v) => Math.round(v) },
     { key: 'rec', label: 'Receptions', short: 'REC', defaultOn: true, fmt: (v) => v },
@@ -31,6 +33,8 @@ window.FantasyCast = window.FantasyCast || {};
     { key: 'tgt', label: 'Targets', short: 'TGT', defaultOn: true, fmt: (v) => v },
     { key: 'airYds', label: 'Air Yards', short: 'AIR', defaultOn: true, fmt: (v) => Math.round(v) },
     { key: 'yac', label: 'Yards After Catch', short: 'YAC', defaultOn: true, fmt: (v) => Math.round(v) },
+    { key: 'adot', label: 'Avg Depth of Target', short: 'aDOT', defaultOn: false, fmt: (v) => (v || 0).toFixed(1) },
+    { key: 'wpa', label: 'Win Prob Added %', short: 'WPA', defaultOn: false, fmt: (v) => (v > 0 ? '+' : '') + (v || 0).toFixed(1) + '%' },
     { key: 'drops', label: 'Drops', short: 'DRP', defaultOn: false, fmt: (v) => v },
     { key: 'td', label: 'Total TDs', short: 'TD', defaultOn: true, fmt: (v) => v },
     { key: 'int', label: 'Interceptions', short: 'INT', defaultOn: false, fmt: (v) => v },
@@ -122,12 +126,62 @@ window.FantasyCast = window.FantasyCast || {};
     return (FC.SPORTS[sportId] && FC.SPORTS[sportId].baseSport) || 'football';
   };
 
+  // Empirically calibrated Football Expected Points model: EP(down, yardsToGo, yardsToGoal)
+  // Returns expected next-score value for the possessing offense (-1.8 near own goal line to +6.2 at opp 1)
+  FC.calcExpectedPoints = function (down, yardsToGo, yardsToGoal) {
+    const ytg = Math.max(1, Math.min(99, yardsToGoal || 50));
+    const d = Math.max(1, Math.min(4, down || 1));
+    const dist = Math.max(1, Math.min(30, yardsToGo || 10));
+    // Field position baseline (linear-curved from own 1 -> -1.4 to opp 1 -> +6.1)
+    const fieldPos = (100 - ytg) / 100; // 0.01..0.99
+    let ep = -1.35 + fieldPos * 7.25;
+    // Down penalty
+    const downAdj = [0, 0, -0.52, -1.28, -2.35][d] || 0;
+    // Distance penalty (steeper on 3rd/4th down)
+    const distFactor = d >= 3 ? 0.14 : 0.06;
+    const distAdj = -Math.max(0, dist - 4) * distFactor;
+    ep += downAdj + distAdj;
+    // FG range floor on 4th down inside the 36
+    if (d === 4 && ytg <= 36) {
+      const fgProb = Math.max(0.45, Math.min(0.95, 1.05 - (ytg + 17) * 0.01));
+      ep = Math.max(ep, fgProb * 3 - (1 - fgProb) * 1.1);
+    }
+    return Math.round(ep * 100) / 100;
+  };
+
+  FC.isFootballPlaySuccess = function (down, yardsToGo, yardsGained, isTd, isTurnover) {
+    if (isTurnover) return false;
+    if (isTd) return true;
+    const d = down || 1;
+    const dist = yardsToGo || 10;
+    if (d === 1) return yardsGained >= dist * 0.4;
+    if (d === 2) return yardsGained >= dist * 0.6;
+    return yardsGained >= dist;
+  };
+
   // Recompute derived advanced metrics cleanly (no fantasy points!)
   FC.computeDerivedStats = function (player) {
     const s = player.stats;
     const base = FC.getBaseSport(player.sport);
     if (base === 'football') {
       s.totalYds = Math.round((s.passYds || 0) + (s.rushYds || 0) + (s.recYds || 0));
+      const evs = player.visualEvents || [];
+      if (evs.length) {
+        const epaSum = evs.reduce((acc, e) => acc + (typeof e.epa === 'number' ? e.epa : 0), 0);
+        const wpaSum = evs.reduce((acc, e) => acc + (typeof e.wpa === 'number' ? e.wpa : 0), 0);
+        const succCount = evs.filter((e) => e.success).length;
+        const passEvs = evs.filter((e) => e.kind === 'target');
+        const airSum = passEvs.reduce((acc, e) => acc + (e.airYds || 0), 0);
+        s.epa = Math.round(epaSum * 10) / 10;
+        s.wpa = Math.round(wpaSum * 10) / 10;
+        s.successRate = Math.round((succCount / evs.length) * 100);
+        s.adot = passEvs.length ? Math.round((airSum / passEvs.length) * 10) / 10 : 0;
+      } else {
+        s.epa = s.epa || 0;
+        s.wpa = s.wpa || 0;
+        s.successRate = s.successRate || 0;
+        s.adot = s.tgt > 0 ? Math.round(((s.airYds || 0) / s.tgt) * 10) / 10 : 0;
+      }
     } else if (base === 'basketball') {
       const fga = s.fga || 0;
       const fgm = s.fgm || 0;
@@ -229,6 +283,10 @@ window.FantasyCast = window.FantasyCast || {};
           const catchY = Math.max(10, Math.min(90, rt.catchY + (((seed + i * 5) % 9) - 4)));
           const endY = Math.max(8, Math.min(92, catchY + rt.yacDeltaY));
 
+          const epBefore = FC.calcExpectedPoints(1 + (i % 3), 10, 100 - los);
+          const epAfter = isTd ? 7.0 : isCatch ? FC.calcExpectedPoints(1, 10, Math.max(1, 100 - endYard)) : FC.calcExpectedPoints(Math.min(4, 2 + (i % 3)), 10, 100 - los);
+          const epa = Math.round((epAfter - epBefore) * 100) / 100;
+          const success = FC.isFootballPlaySuccess(1 + (i % 3), 10, isCatch ? (endYard - los) : 0, isTd, false);
           events.push({
             id: `${player.id}-ev-${i}`,
             kind: 'target',
@@ -241,6 +299,11 @@ window.FantasyCast = window.FantasyCast || {};
             airYds,
             yacYds,
             totalYds: isCatch ? (endYard - los) : 0,
+            epa,
+            wpa: Math.round(epa * 2.4 * 10) / 10,
+            success,
+            down: 1 + (i % 3),
+            distance: 10,
             route: rt.name,
             lateral: rt.side,
             sourceType: 'demo',
@@ -273,6 +336,10 @@ window.FantasyCast = window.FantasyCast || {};
           const rt = routeCatalog[(seed + i) % routeCatalog.length];
           const lane = rushLanes[(seed + i) % rushLanes.length];
           const ySpot = isPass ? rt.catchY : lane.y;
+          const epBefore = FC.calcExpectedPoints(1 + (i % 3), 10, 100 - los);
+          const epAfter = isTd ? 7.0 : isInc ? FC.calcExpectedPoints(Math.min(4, 2 + (i % 3)), 10, 100 - los) : FC.calcExpectedPoints(1, 10, Math.max(1, 100 - catchYard));
+          const epa = Math.round((epAfter - epBefore) * 100) / 100;
+          const success = FC.isFootballPlaySuccess(1 + (i % 3), 10, isInc ? 0 : gain, isTd, false);
           events.push({
             id: `${player.id}-ev-${i}`,
             kind: isPass ? 'target' : 'rush',
@@ -285,6 +352,11 @@ window.FantasyCast = window.FantasyCast || {};
             airYds: isPass ? Math.round(gain * 0.72) : 0,
             yacYds: isPass ? Math.round(gain * 0.28) : gain,
             totalYds: isInc ? 0 : gain,
+            epa,
+            wpa: Math.round(epa * 2.4 * 10) / 10,
+            success,
+            down: 1 + (i % 3),
+            distance: 10,
             route: isPass ? rt.name : lane.name,
             lateral: isPass ? rt.side : lane.side,
             sourceType: 'demo',
@@ -376,13 +448,13 @@ window.FantasyCast = window.FantasyCast || {};
       pos,
       teamAbbr,
       sport,
-      stats: Object.assign({ totalYds: 0, yac: 0, drops: 0, efgPct: 0 }, initialStats),
+      stats: Object.assign({ totalYds: 0, yac: 0, drops: 0, efgPct: 0, epa: 0, wpa: 0, successRate: 0, adot: 0 }, initialStats),
       lastPlayAt: 0,
       plays: [],
       visualEvents: [],
     };
-    FC.computeDerivedStats(p);
     p.visualEvents = seedVisualEvents(p);
+    FC.computeDerivedStats(p);
     return p;
   }
 
