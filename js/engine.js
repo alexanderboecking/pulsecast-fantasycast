@@ -237,10 +237,17 @@ window.FantasyCast = window.FantasyCast || {};
       const normLos = side === 'away' ? fromYard : 100 - fromYard;
       const normCatch = side === 'away' ? catchYard : 100 - catchYard;
       const normEnd = side === 'away' ? toYard : 100 - toYard;
+      const epBefore = FC.calcExpectedPoints(game.down, game.yardsToGo, 100 - normLos);
+      const nextDown = yards >= game.yardsToGo ? 1 : Math.min(4, game.down + 1);
+      const nextDist = yards >= game.yardsToGo ? Math.min(10, Math.max(1, 100 - normEnd)) : Math.max(1, game.yardsToGo - yards);
+      const epAfter = isTd ? 7.0 : FC.calcExpectedPoints(nextDown, nextDist, Math.max(1, 100 - normEnd));
+      const epa = Math.round((epAfter - epBefore) * 100) / 100;
+      const success = FC.isFootballPlaySuccess(game.down, game.yardsToGo, yards, isTd, false);
       const visEv = {
         id: playId + '-rec', kind: 'target', outcome: isTd ? 'td' : 'catch',
         losYard: normLos, catchYard: normCatch, catchY: targetY, endYard: normEnd, endY: yacY,
-        airYds, yacYds, totalYds: yards, route: rt.name, lateral: rt.side, sourceType: 'demo',
+        airYds, yacYds, totalYds: yards, epa, wpa: Math.round(epa * 2.5 * 10) / 10, success,
+        down: game.down, distance: game.yardsToGo, route: rt.name, lateral: rt.side, sourceType: 'demo',
         clock: clockStr, desc: play.description,
       };
       rec.visualEvents.unshift(visEv);
@@ -301,10 +308,17 @@ window.FantasyCast = window.FantasyCast || {};
 
       const normLos = side === 'away' ? fromYard : 100 - fromYard;
       const normEnd = side === 'away' ? toYard : 100 - toYard;
+      const epBefore = FC.calcExpectedPoints(game.down, game.yardsToGo, 100 - normLos);
+      const nextDown = yards >= game.yardsToGo ? 1 : Math.min(4, game.down + 1);
+      const nextDist = yards >= game.yardsToGo ? Math.min(10, Math.max(1, 100 - normEnd)) : Math.max(1, game.yardsToGo - yards);
+      const epAfter = isTd ? 7.0 : FC.calcExpectedPoints(nextDown, nextDist, Math.max(1, 100 - normEnd));
+      const epa = Math.round((epAfter - epBefore) * 100) / 100;
+      const success = FC.isFootballPlaySuccess(game.down, game.yardsToGo, yards, isTd, false);
       runner.visualEvents.unshift({
         id: playId + '-rush', kind: 'rush', outcome: isTd ? 'td' : 'rush',
         losYard: normLos, catchYard: normLos, catchY: qbY, endYard: normEnd, endY: lane.y,
-        airYds: 0, yacYds: yards, totalYds: yards, route: lane.name, lateral: lane.side, sourceType: 'demo',
+        airYds: 0, yacYds: yards, totalYds: yards, epa, wpa: Math.round(epa * 2.5 * 10) / 10, success,
+        down: game.down, distance: game.yardsToGo, route: lane.name, lateral: lane.side, sourceType: 'demo',
         clock: clockStr, desc: play.description,
       });
       markPlayerPlay(runner, play);
@@ -343,10 +357,14 @@ window.FantasyCast = window.FantasyCast || {};
       };
       const normLos = side === 'away' ? fromYard : 100 - fromYard;
       const normTarget = side === 'away' ? aimYard : 100 - aimYard;
+      const epBefore = FC.calcExpectedPoints(game.down, game.yardsToGo, 100 - normLos);
+      const epAfter = FC.calcExpectedPoints(Math.min(4, game.down + 1), game.yardsToGo, 100 - normLos);
+      const epa = Math.round((epAfter - epBefore) * 100) / 100;
       const incEv = {
         id: playId + '-inc', kind: 'target', outcome: isDrop ? 'drop' : 'incomplete',
         losYard: normLos, catchYard: normTarget, catchY: targetY, endYard: normTarget, endY: targetY,
-        airYds, yacYds: 0, totalYds: 0, route: rt.name, lateral: rt.side, sourceType: 'demo',
+        airYds, yacYds: 0, totalYds: 0, epa, wpa: Math.round(epa * 2.5 * 10) / 10, success: false,
+        down: game.down, distance: game.yardsToGo, route: rt.name, lateral: rt.side, sourceType: 'demo',
         clock: clockStr, desc: play.description,
       };
       rec.visualEvents.unshift(incEv);
