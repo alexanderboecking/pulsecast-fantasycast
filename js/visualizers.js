@@ -305,8 +305,9 @@ window.FantasyCast = window.FantasyCast || {};
     if (play) {
       const sx = cx(play.fromX || 50);
       const sy = cy(play.fromY || 50);
-      const rx = cx(play.rimX || 91);
-      const ry = cy(play.rimY || 50);
+      const attackingRight = play.rimX != null ? play.rimX > 50 : play.teamSide === 'away';
+      const rx = attackingRight ? W - 82 : 82;
+      const ry = 180;
       const teamCol = game[play.teamSide].color;
 
       if (play.kind === 'steal') {
