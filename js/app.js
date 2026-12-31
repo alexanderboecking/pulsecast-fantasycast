@@ -1,5 +1,5 @@
 /* ==========================================================================
-   PULSECAST — Main Application State Store, Themes, Live ESPN & Sim Loop
+   PULSECAST — Application State Store, Theme Sync, Live Feed & Demo Loop
    ========================================================================== */
 
 window.FantasyCast = window.FantasyCast || {};
@@ -7,19 +7,24 @@ window.FantasyCast = window.FantasyCast || {};
 (function (FC) {
   'use strict';
 
-  const STORAGE_KEY = 'pulsecast_prefs_v1';
+  const STORAGE_KEY = 'pulsecast_prefs_v2';
 
   function loadPrefs() {
     const defaults = FC.getDefaultPrefs();
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('pulsecast_prefs_v1');
       if (!raw) return defaults;
       const parsed = JSON.parse(raw);
       const merged = Object.assign({}, defaults, parsed, {
         playerColumns: Object.assign({}, defaults.playerColumns, parsed.playerColumns || {}),
         teamMetrics: Object.assign({}, defaults.teamMetrics, parsed.teamMetrics || {}),
       });
-      // Ensure newly added college sports are included for returning users
+      // Strip legacy 'fpts' key if migrating from v1
+      Object.keys(merged.playerColumns).forEach((sp) => {
+        const schemaKeys = (FC.PLAYER_STAT_SCHEMAS[sp] || []).map((c) => c.key);
+        const filtered = (merged.playerColumns[sp] || []).filter((k) => schemaKeys.includes(k));
+        merged.playerColumns[sp] = filtered.length ? filtered : defaults.playerColumns[sp];
+      });
       if (Array.isArray(merged.activeSports)) {
         ['NCAAF', 'NCAAM'].forEach((cs) => {
           if (!merged.activeSports.includes(cs)) merged.activeSports.push(cs);
@@ -34,9 +39,7 @@ window.FantasyCast = window.FantasyCast || {};
   function savePrefs(prefs) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
-    } catch (e) {
-      // Ignore storage quota / private mode issues
-    }
+    } catch (e) {}
   }
 
   const simGamesCache = FC.createInitialState();
@@ -54,7 +57,7 @@ window.FantasyCast = window.FantasyCast || {};
     sportFilter: 'ALL',
     view: 'cast', // 'cast' | 'multicast' | 'players' | 'teams'
     running: true,
-    speed: 1, // 0.5, 1, 2, 4
+    speed: 1,
     animNonce: 1,
     replayPlayId: null,
     lastScoreGameId: null,
@@ -64,7 +67,7 @@ window.FantasyCast = window.FantasyCast || {};
     castPlayerFilter: 'all',
     pbpFilter: 'all',
     playerSearch: '',
-    playerSort: { key: 'fpts', dir: 'desc' },
+    playerSort: { key: 'totalYds', dir: 'desc' },
     boardSport: 'NFL',
     boardWatchedOnly: false,
     teamsFollowedOnly: false,
@@ -109,44 +112,40 @@ window.FantasyCast = window.FantasyCast || {};
     if (btn) btn.setAttribute('aria-expanded', state.themeMenuOpen ? 'true' : 'false');
   }
 
-  function recalcAllFantasyPoints() {
-    state.games.forEach((g) => {
-      g.players.forEach((p) => {
-        p.stats.fpts = FC.calcFantasyPoints(p, state.prefs.scoringFormat);
-      });
-    });
-  }
-
   function syncControlBar() {
     const isLive = state.dataSource === 'live';
     const pill = document.getElementById('liveStatusPill');
     const lbl = document.getElementById('liveStatusLabel');
     const ppText = document.getElementById('playPauseText');
     const ppIcon = document.getElementById('playPauseIcon');
-    const scoringVal = document.getElementById('scoringValue');
     const simBtns = document.getElementById('simActionButtons');
     const liveBtns = document.getElementById('liveActionButtons');
     const speedSel = document.getElementById('speedSelector');
     const refreshTxt = document.getElementById('refreshLiveText');
+    const lastSyncEl = document.getElementById('lastSyncMeta');
 
     if (simBtns) simBtns.classList.toggle('hidden', isLive);
     if (speedSel) speedSel.classList.toggle('hidden', isLive);
     if (liveBtns) liveBtns.classList.toggle('hidden', !isLive);
-    if (refreshTxt) refreshTxt.textContent = state.liveLoading ? 'Syncing...' : 'Sync ESPN';
+    if (refreshTxt) refreshTxt.textContent = state.liveLoading ? 'Syncing...' : 'Sync';
+    if (lastSyncEl) {
+      lastSyncEl.textContent = state.liveError
+        ? 'Sync error'
+        : state.lastSyncedAt
+          ? `Synced ${state.lastSyncedAt}`
+          : 'Syncing...';
+    }
 
     if (pill) pill.classList.toggle('paused', !isLive && !state.running);
     if (lbl) {
-      if (isLive) lbl.textContent = state.liveLoading ? 'SYNCING ESPN' : 'ESPN LIVE API';
-      else lbl.textContent = state.running ? 'LIVE STREAM' : 'PAUSED';
+      if (isLive) lbl.textContent = 'LIVE';
+      else lbl.textContent = state.running ? 'DEMO LIVE' : 'PAUSED';
     }
     if (ppText) ppText.textContent = state.running ? 'Pause' : 'Resume';
     if (ppIcon) {
       ppIcon.innerHTML = state.running
         ? '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>'
         : '<polygon points="6 4 20 12 6 20 6 4"/>';
-    }
-    if (scoringVal) {
-      scoringVal.textContent = FC.SCORING_FORMATS[state.prefs.scoringFormat]?.label || state.prefs.scoringFormat;
     }
 
     document.querySelectorAll('#dataSourceSwitch .source-btn').forEach((btn) => {
@@ -186,19 +185,17 @@ window.FantasyCast = window.FantasyCast || {};
     }
   }
 
-  // ==================== LIVE ESPN SYNC LOGIC ====================
+  // ==================== LIVE SYNC LOGIC ====================
   async function hydrateLiveGame(game) {
     if (!game || !game.isLiveApi) return;
     try {
-      await FC.fetchLiveGameSummary(game, state.prefs.scoringFormat);
+      await FC.fetchLiveGameSummary(game);
       state.animNonce += 1;
       renderAll(true, state.customizeOpen);
-    } catch (err) {
-      // Keep scoreboard data if summary endpoint fails
-    }
+    } catch (err) {}
   }
 
-  async function syncLiveEspn(showToastOnDone) {
+  async function syncLiveFeed(showToastOnDone) {
     state.liveLoading = true;
     state.liveError = null;
     renderAll(true, state.customizeOpen);
@@ -206,7 +203,7 @@ window.FantasyCast = window.FantasyCast || {};
     try {
       const fetched = await FC.fetchLiveScoreboards();
       if (!fetched.length) {
-        state.liveError = 'No games returned by ESPN right now.';
+        state.liveError = 'No games found';
         state.liveLoading = false;
         renderAll(true, state.customizeOpen);
         return;
@@ -223,10 +220,10 @@ window.FantasyCast = window.FantasyCast || {};
         state.liveLoading = false;
         renderAll(true, state.customizeOpen);
 
-        // Hydrate full boxscore, team stats, win prob & play-by-play for the active real game
         await hydrateLiveGame(chosen);
         if (showToastOnDone) {
-          FC.showToast('ESPN Live Feed Synced', `Loaded ${fetched.length} real matchups across NFL, NBA, MLB & NHL`, null);
+          const inProg = fetched.filter((g) => g.status === 'LIVE').length;
+          FC.showToast('Live Data Synced', `${fetched.length} Pro & College matchups (${inProg} live now)`, 'LIVE');
         }
       }
     } catch (err) {
@@ -240,6 +237,7 @@ window.FantasyCast = window.FantasyCast || {};
     if (mode !== 'sim' && mode !== 'live') return;
     state.dataSource = mode;
     state.replayPlayId = null;
+    state.stagePlayerMapId = null;
 
     if (livePollTimer) {
       clearInterval(livePollTimer);
@@ -251,10 +249,9 @@ window.FantasyCast = window.FantasyCast || {};
         state.games = state.liveGamesCache;
         state.activeGameId = state.games[0].id;
       }
-      syncLiveEspn(true);
-      // Respectful 20-second polling interval for ESPN public API
+      syncLiveFeed(true);
       livePollTimer = setInterval(() => {
-        if (state.dataSource === 'live') syncLiveEspn(false);
+        if (state.dataSource === 'live') syncLiveFeed(false);
       }, 20000);
     } else {
       state.games = simGamesCache;
@@ -266,12 +263,12 @@ window.FantasyCast = window.FantasyCast || {};
     }
   }
 
-  // ==================== SIMULATION LOOP ====================
+  // ==================== DEMO SIMULATION LOOP ====================
   function triggerPlayOnGame(game, forceBigPlay) {
     if (state.dataSource === 'live') return null;
     const prevAway = game.away.score;
     const prevHome = game.home.score;
-    const play = FC.simulatePlay(game, state.prefs.scoringFormat, forceBigPlay);
+    const play = FC.simulatePlay(game, forceBigPlay);
 
     if (game.away.score !== prevAway) {
       state.lastScoreGameId = game.id;
@@ -286,26 +283,30 @@ window.FantasyCast = window.FantasyCast || {};
       state.animNonce += 1;
     }
 
-    if (state.prefs.alertsEnabled && play.fptsAwarded && play.fptsAwarded.length) {
-      const watchedHit = play.fptsAwarded.find((a) => state.prefs.watchedPlayerIds.includes(a.playerId) && Math.abs(a.delta) >= 1.5);
-      if (watchedHit) {
-        FC.showToast(
-          `★ ${watchedHit.name} (${game.sport})`,
-          play.headline + ' — ' + play.description,
-          watchedHit.delta,
-          () => {
+    if (state.prefs.alertsEnabled && (play.isBigPlay || play.isScore)) {
+      const watchedId = [play.primaryPlayerId, play.secondaryPlayerId].find((id) => id && state.prefs.watchedPlayerIds.includes(id));
+      if (watchedId) {
+        const pl = game.players.find((p) => p.id === watchedId);
+        if (pl) {
+          FC.showToast(
+            `★ ${pl.name} (${game.sport})`,
+            play.headline + ' — ' + play.description,
+            play.isScore ? 'SCORE' : 'BIG',
+            () => {
+              state.activeGameId = game.id;
+              state.view = 'cast';
+              state.stagePlayerMapId = null;
+              state.replayPlayId = play.id;
+              state.animNonce += 1;
+              renderAll();
+            }
+          );
+          if (state.prefs.autoSwitchBigPlay && play.isScore && state.view === 'cast' && game.id !== state.activeGameId) {
             state.activeGameId = game.id;
-            state.view = 'cast';
-            state.replayPlayId = play.id;
+            state.stagePlayerMapId = null;
+            state.replayPlayId = null;
             state.animNonce += 1;
-            renderAll();
           }
-        );
-
-        if (state.prefs.autoSwitchBigPlay && play.isScore && state.view === 'cast' && game.id !== state.activeGameId) {
-          state.activeGameId = game.id;
-          state.replayPlayId = null;
-          state.animNonce += 1;
         }
       }
     }
@@ -351,7 +352,7 @@ window.FantasyCast = window.FantasyCast || {};
     document.addEventListener('click', (e) => {
       const target = e.target;
 
-      // 0. Theme Menu toggle & selection
+      // 0. Theme Menu toggle & selection (IMMEDIATELY re-renders field/court SVG colors too!)
       if (target.closest('#themeMenuBtn')) {
         e.stopPropagation();
         state.themeMenuOpen = !state.themeMenuOpen;
@@ -364,8 +365,7 @@ window.FantasyCast = window.FantasyCast || {};
         applyTheme(th);
         state.themeMenuOpen = false;
         savePrefs(state.prefs);
-        syncThemeDropdown();
-        if (state.customizeOpen) FC.renderCustomizeModal(state);
+        renderAll(true, !state.customizeOpen);
         return;
       }
       if (state.themeMenuOpen && !target.closest('#themeMenuWrap')) {
@@ -373,42 +373,35 @@ window.FantasyCast = window.FantasyCast || {};
         syncThemeDropdown();
       }
 
-      // 0b. Data Source Switch (Demo Sim vs Live ESPN)
+      // 0b. Data Source Switch (Demo vs Live) & Sync
       const srcBtn = target.closest('[data-source], [data-set-source]');
       if (srcBtn) {
-        const mode = srcBtn.dataset.source || srcBtn.dataset.setSource;
-        setDataSource(mode);
+        setDataSource(srcBtn.dataset.source || srcBtn.dataset.setSource);
         return;
       }
-      if (target.closest('#refreshLiveBtn, [data-refresh-live]')) {
-        syncLiveEspn(true);
+      if (target.closest('#refreshLiveBtn')) {
+        syncLiveFeed(true);
         return;
       }
 
-      // 0c. Arena Style, Scoreboard Style, Animation Motion, Player Visual Filters
-      const setArena = target.closest('[data-set-arena-style]');
-      if (setArena) {
-        state.prefs.arenaStyle = setArena.dataset.setArenaStyle;
-        savePrefs(state.prefs);
-        renderAll(true, false);
+      // 0c. Stage Player Visual Pills & Favorite-Player 1-Click Map Shortcut
+      const stageFav = target.closest('[data-stage-fav-player]');
+      if (stageFav) {
+        e.stopPropagation();
+        const [gid, pid] = stageFav.dataset.stageFavPlayer.split(':');
+        state.activeGameId = gid;
+        state.stagePlayerMapId = pid;
+        state.visFilter = 'all';
+        state.visSelectedEventId = null;
+        state.spotlightPlayerId = null;
+        state.view = 'cast';
+        renderAll();
         return;
       }
-      const setSb = target.closest('[data-set-sb-style]');
-      if (setSb) {
-        state.prefs.scoreboardStyle = setSb.dataset.setSbStyle;
-        savePrefs(state.prefs);
-        renderAll(true, false);
-        return;
-      }
-      const setAnim = target.closest('[data-set-anim]');
-      if (setAnim) {
-        state.prefs.animIntensity = setAnim.dataset.setAnim;
-        savePrefs(state.prefs);
-        renderAll(true, false);
-        return;
-      }
-      if (target.closest('[data-clear-stage-player]')) {
-        state.stagePlayerMapId = null;
+      const stagePill = target.closest('[data-set-stage-player]');
+      if (stagePill) {
+        state.stagePlayerMapId = stagePill.dataset.setStagePlayer || null;
+        state.visFilter = 'all';
         state.visSelectedEventId = null;
         renderAll();
         return;
@@ -428,7 +421,7 @@ window.FantasyCast = window.FantasyCast || {};
         return;
       }
 
-      // 1. Toggle Watch Player
+      // 1. Toggle Star Player
       const watchPlayerBtn = target.closest('[data-toggle-watch-player]');
       if (watchPlayerBtn) {
         e.stopPropagation();
@@ -441,7 +434,7 @@ window.FantasyCast = window.FantasyCast || {};
         return;
       }
 
-      // 2. Toggle Watch Team
+      // 2. Toggle Follow Team
       const watchTeamBtn = target.closest('[data-toggle-watch-team]');
       if (watchTeamBtn) {
         e.stopPropagation();
@@ -454,10 +447,11 @@ window.FantasyCast = window.FantasyCast || {};
         return;
       }
 
-      // 3. Focus Cast from Multi-Cast / Teams / Spotlight
+      // 3. Focus Cast
       const focusCastBtn = target.closest('[data-focus-cast]');
       if (focusCastBtn) {
         state.activeGameId = focusCastBtn.dataset.focusCast;
+        state.stagePlayerMapId = null;
         state.view = 'cast';
         state.spotlightPlayerId = null;
         state.replayPlayId = focusCastBtn.dataset.replayPlay || null;
@@ -484,7 +478,7 @@ window.FantasyCast = window.FantasyCast || {};
         return;
       }
 
-      // 5. Sport filter pills (ALL, PRO, COLLEGE, or individual sport)
+      // 5. Sport filter pills
       const sportPill = target.closest('[data-sport-filter]');
       if (sportPill) {
         state.sportFilter = sportPill.dataset.sportFilter;
@@ -541,14 +535,16 @@ window.FantasyCast = window.FantasyCast || {};
         return;
       }
       if (target.closest('#replayAnimBtn')) {
+        state.stagePlayerMapId = null;
         state.animNonce += 1;
         renderAll();
         return;
       }
 
-      // 9. Replay specific play from Play-by-Play feed
+      // 9. Replay play from Play-by-Play feed
       const replayItem = target.closest('[data-replay-play]');
       if (replayItem) {
+        state.stagePlayerMapId = null;
         state.replayPlayId = replayItem.dataset.replayPlay;
         state.animNonce += 1;
         renderAll();
@@ -570,12 +566,11 @@ window.FantasyCast = window.FantasyCast || {};
         return;
       }
 
-      // 11. Open / Close Customization Modal
-      const openCust = target.closest('#openCustomizeBtn, [data-open-customize], #scoringPill');
+      // 11. Open / Close Customize Modal
+      const openCust = target.closest('#openCustomizeBtn, [data-open-customize]');
       if (openCust) {
         state.customizeOpen = true;
-        if (openCust.id === 'scoringPill') state.customizeTab = 'scoring';
-        else if (openCust.dataset.openCustomize) state.customizeTab = openCust.dataset.openCustomize;
+        if (openCust.dataset.openCustomize) state.customizeTab = openCust.dataset.openCustomize;
         FC.renderCustomizeModal(state);
         return;
       }
@@ -585,7 +580,7 @@ window.FantasyCast = window.FantasyCast || {};
         return;
       }
 
-      // 12. Customization Modal actions
+      // 12. Customize Modal actions
       const customTab = target.closest('[data-custom-tab]');
       if (customTab) {
         state.customizeTab = customTab.dataset.customTab;
@@ -639,14 +634,6 @@ window.FantasyCast = window.FantasyCast || {};
         renderAll();
         return;
       }
-      const setScoring = target.closest('[data-set-scoring]');
-      if (setScoring) {
-        state.prefs.scoringFormat = setScoring.dataset.setScoring;
-        recalcAllFantasyPoints();
-        savePrefs(state.prefs);
-        renderAll();
-        return;
-      }
       const togglePref = target.closest('[data-toggle-pref]');
       if (togglePref) {
         const k = togglePref.dataset.togglePref;
@@ -658,7 +645,6 @@ window.FantasyCast = window.FantasyCast || {};
       if (target.closest('#resetPrefsBtn')) {
         state.prefs = FC.getDefaultPrefs();
         applyTheme(state.prefs.theme);
-        recalcAllFantasyPoints();
         savePrefs(state.prefs);
         renderAll();
         return;
@@ -691,7 +677,7 @@ window.FantasyCast = window.FantasyCast || {};
       const boardSp = target.closest('[data-board-sport]');
       if (boardSp) {
         state.boardSport = boardSp.dataset.boardSport;
-        state.playerSort = { key: 'fpts', dir: 'desc' };
+        state.playerSort = { key: FC.SPORTS[state.boardSport].defaultSort || 'pts', dir: 'desc' };
         renderAll();
         return;
       }
@@ -708,17 +694,6 @@ window.FantasyCast = window.FantasyCast || {};
       }
     });
 
-    // Select dropdowns (Stage Player Map selector)
-    document.addEventListener('change', (e) => {
-      if (e.target.id === 'stagePlayerSelect') {
-        state.stagePlayerMapId = e.target.value || null;
-        state.visFilter = 'all';
-        state.visSelectedEventId = null;
-        renderAll();
-      }
-    });
-
-    // Search inputs
     document.addEventListener('input', (e) => {
       if (e.target.id === 'castPlayerSearchInput' || e.target.id === 'boardPlayerSearchInput') {
         state.playerSearch = e.target.value;
@@ -735,7 +710,6 @@ window.FantasyCast = window.FantasyCast || {};
       }
     });
 
-    // Keyboard shortcuts
     document.addEventListener('keydown', (e) => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
       if (e.code === 'Escape') {
@@ -761,10 +735,8 @@ window.FantasyCast = window.FantasyCast || {};
     });
   }
 
-  // Boot
   document.addEventListener('DOMContentLoaded', () => {
     applyTheme(state.prefs.theme || 'broadcast');
-    recalcAllFantasyPoints();
     bindEvents();
     renderAll();
     restartLoop();
