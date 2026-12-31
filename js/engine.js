@@ -32,6 +32,9 @@ window.FantasyCast = window.FantasyCast || {};
   }
 
   FC.formatClock = function (game) {
+    if (game.isLiveApi && game.espnClockText) {
+      return game.espnClockText;
+    }
     if (game.sport === 'MLB') {
       return `${game.half} ${game.period}`;
     }
@@ -54,6 +57,9 @@ window.FantasyCast = window.FantasyCast || {};
   };
 
   FC.formatSituation = function (game) {
+    if (game.isLiveApi && game.status !== 'LIVE') {
+      return game.status === 'FINAL' ? 'FINAL BOXSCORE • CLICK ANY PLAY TO ANIMATE' : 'UPCOMING MATCHUP • ESPN SCHEDULE';
+    }
     if (game.sport === 'NFL') {
       const ord = ['1ST', '2ND', '3RD', '4TH'][clamp(game.down - 1, 0, 3)];
       const distToGoal = game.possession === 'away' ? 100 - game.ballOn : game.ballOn;
