@@ -9,6 +9,8 @@ A customizable, ESPN FantasyCast-inspired live multi-sport web app for watching 
   - **NBA Basketball Court**: Hardwood court, team-colored keys, live shot chart, assist lines, shot arcs, swish bursts, blocks, and steals.
   - **MLB Baseball Diamond + PitchCast**: Active baserunner indicators, batted-ball & home run trajectories, and a live 3×3 PitchCast strike zone with velocity, pitch type, and B/S/O LEDs.
   - **NHL Hockey Rink**: Ice surface, passing lanes, puck shot streaks, flashing goal lamps, and goalie save bursts.
+- **3 Switchable UI Themes**: Choose between **Broadcast Dark** (ESPN obsidian studio), **Streamlined Light** (crisp white canvas with straight gray lines & sharp accents), and **Twilight Slate** (mid-tone steel slate) from the top-right theme menu.
+- **Real Live ESPN Stats + Demo Sim**: Switch between **Live ESPN** (real-time NFL, NBA, MLB & NHL scoreboards, boxscores, team stats, win probability & plays via ESPN's public CORS API) and **Demo Sim** (instant interactive multi-sport play-by-play simulation).
 - **4 Interactive Views**: Live Cast, Multi-Cast RedZone Grid, Player Stats Board, and Team Stats Center.
 - **Fully Customizable (`localStorage` persisted)**: Pin watched players & teams across all 4 sports, toggle exact player stat columns and team metrics per sport, switch fantasy scoring (`Full PPR`, `Half PPR`, `Standard`), and toggle live scoring alerts.
 - **Zero-Build Architecture**: Pure HTML5, CSS3, SVG, and modular JavaScript—works directly via `index.html` or over localhost with `serve.ps1`.
