@@ -3012,3 +3012,77 @@ html[data-theme="editorial"] .spotlight-hero {
 html[data-theme="editorial"] .toast-card {
   color: #0f172a;
 }
+
+
+/* ==========================================================================
+   TEAM-GROUPED STAGE PILLS, INLINE TEAM BADGES & FOOTBALL EPA SPLITS
+   ========================================================================== */
+
+.stage-team-tag {
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #ffffff;
+}
+
+.pill-team-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.stage-player-pill.no-vis {
+  opacity: 0.62;
+}
+
+.inline-team-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #ffffff;
+  line-height: 1.25;
+}
+
+.fb-splits-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.fb-split-box {
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 6px 9px;
+}
+
+.fb-split-title {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.fb-split-main {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-top: 2px;
+}
+
+.fb-split-sub {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  margin-top: 1px;
+}
