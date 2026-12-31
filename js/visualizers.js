@@ -302,9 +302,9 @@ window.FantasyCast = window.FantasyCast || {};
     });
 
     let playAnim = '';
-    if (play) {
-      const sx = cx(play.fromX || 50);
-      const sy = cy(play.fromY || 50);
+    if (play && play.kind !== 'event' && play.fromX != null && play.fromY != null) {
+      const sx = cx(play.fromX);
+      const sy = cy(play.fromY);
       const attackingRight = play.rimX != null ? play.rimX > 50 : play.teamSide === 'away';
       const rx = attackingRight ? W - 82 : 82;
       const ry = 180;
@@ -512,8 +512,9 @@ window.FantasyCast = window.FantasyCast || {};
   // ==================== MAIN ARENA ROUTER ====================
   FC.renderArenaVisualizer = function (game, opts) {
     const options = opts || {};
-    const play = options.overridePlay || game.lastPlay;
-    const uid = (game.id + '-' + (play ? play.id : '0') + '-' + (options.nonce || 0) + '-' + (options.theme || 'b')).replace(/[^a-zA-Z0-9_-]/g, '');
+    const isIdleFinalOrPre = game.isLiveApi && game.status !== 'LIVE' && !options.isExplicitReplay;
+    const play = isIdleFinalOrPre ? null : (options.overridePlay || game.lastPlay);
+    const uid = (game.id + '-' + (play ? play.id : 'idle') + '-' + (options.nonce || 0) + '-' + (options.theme || 'b')).replace(/[^a-zA-Z0-9_-]/g, '');
     const base = FC.getBaseSport(game.sport);
 
     let svgHtml = '';
@@ -522,9 +523,13 @@ window.FantasyCast = window.FantasyCast || {};
     else if (base === 'baseball') svgHtml = renderBaseballDiamond(game, play, uid, options);
     else svgHtml = renderHockeyRink(game, play, uid, options);
 
-    const overlay = play
-      ? `<div class="play-callout-banner type-analytic"><span>${esc(play.teamAbbr)}</span><span>•</span><span>${esc(play.headline)}</span></div>`
-      : '';
+    let overlay = '';
+    if (play) {
+      overlay = `<div class="play-callout-banner type-analytic"><span>${esc(play.teamAbbr)}</span><span>•</span><span>${esc(play.headline)}</span></div>`;
+    } else if (isIdleFinalOrPre && !options.compact) {
+      const msg = game.status === 'FINAL' ? 'FINAL • SELECT A PLAY OR PLAYER ABOVE' : `UPCOMING • ${game.espnClockText || 'SCHEDULED'}`;
+      overlay = `<div class="play-callout-banner type-analytic"><span>${esc(msg)}</span></div>`;
+    }
 
     return `
       <div class="arena-svg-container" data-anim-key="${uid}">
