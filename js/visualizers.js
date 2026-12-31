@@ -609,12 +609,41 @@ window.FantasyCast = window.FantasyCast || {};
       const drops = events.filter((e) => e.outcome === 'drop');
       const totAir = catches.reduce((s, e) => s + (e.airYds || 0), 0);
       const totYac = catches.reduce((s, e) => s + (e.yacYds || 0), 0);
+      const totEpa = events.reduce((s, e) => s + (typeof e.epa === 'number' ? e.epa : 0), 0);
+      const srPct = events.length ? Math.round((events.filter((e) => e.success).length / events.length) * 100) : 0;
       const activeEv = filtered.find((e) => e.id === selectedId) || filtered[0];
+
+      // Compute Directional Splits (LEFT / MIDDLE / RIGHT) & Depth Splits (SHORT / INT / DEEP)
+      const calcZoneSplit = (arr) => {
+        const comp = arr.filter((e) => e.outcome === 'catch' || e.outcome === 'td' || e.outcome === 'rush');
+        const yds = arr.reduce((s, e) => s + (e.totalYds || 0), 0);
+        const epa = arr.reduce((s, e) => s + (typeof e.epa === 'number' ? e.epa : 0), 0);
+        return { n: arr.length, comp: comp.length, yds: Math.round(yds), epa };
+      };
+      const leftSplit = calcZoneSplit(events.filter((e) => e.catchY < 35 || (e.lateral || '').includes('left')));
+      const midSplit = calcZoneSplit(events.filter((e) => (e.catchY >= 35 && e.catchY <= 65) || (e.lateral || '').includes('middle')));
+      const rightSplit = calcZoneSplit(events.filter((e) => e.catchY > 65 || (e.lateral || '').includes('right')));
+
+      const passEvs = events.filter((e) => e.kind === 'target');
+      const shortSplit = calcZoneSplit(passEvs.filter((e) => (e.airYds || 0) < 10));
+      const intSplit = calcZoneSplit(passEvs.filter((e) => (e.airYds || 0) >= 10 && (e.airYds || 0) < 20));
+      const deepSplit = calcZoneSplit(passEvs.filter((e) => (e.airYds || 0) >= 20));
+
+      const fmtEpa = (v) => `<span style="color:${v > 0 ? pal.gain : v < 0 ? pal.loss : pal.text}; font-weight:700;">${v > 0 ? '+' : ''}${v.toFixed(1)} EPA</span>`;
+
+      if (!events.length) {
+        return `
+          <div class="player-vis-shell">
+            <div class="empty-state" style="border:1px solid var(--border-subtle); border-radius:6px; background:var(--bg-surface-2);">
+              No tracked targets, catches, or carries recorded in live play-by-play for <strong>${esc(player.name)}</strong> yet.
+            </div>
+          </div>
+        `;
+      }
+
       const srcNote = events.some((e) => e.sourceType === 'espn-text')
-        ? 'Live play-parsed yardlines & directional lateral zones (Left/Mid/Right)'
-        : events.some((e) => e.sourceType === 'boxscore-est')
-          ? 'Estimated from live boxscore totals (no GPS chip data in public feed)'
-          : 'Simulated route, air-yard & YAC tracking';
+        ? 'Live play-by-play yardlines, EPA & directional lanes'
+        : 'Route, Air, YAC & EPA tracking';
 
       return `
         <div class="player-vis-shell">
@@ -626,9 +655,11 @@ window.FantasyCast = window.FantasyCast || {};
               <button class="seg-btn ${filter === 'tds' ? 'active' : ''}" data-vis-filter="tds">TDs (${events.filter((e) => e.outcome === 'td').length})</button>
             </div>
             <div class="vis-metrics-inline tabular">
-              <span>AIR <strong>${totAir}</strong> yds</span>
-              <span>YAC <strong>${totYac}</strong> yds</span>
-              <span>DROPS <strong style="color:${pal.loss}">${drops.length}</strong></span>
+              <span>${fmtEpa(totEpa)}</span>
+              <span>SR <strong>${srPct}%</strong></span>
+              <span>AIR <strong>${totAir}</strong></span>
+              <span>YAC <strong>${totYac}</strong></span>
+              <span>DRP <strong style="color:${pal.loss}">${drops.length}</strong></span>
             </div>
           </div>
 
@@ -642,6 +673,42 @@ window.FantasyCast = window.FantasyCast || {};
             ${vectors}
           </svg>
 
+          <!-- ADVANCED DIRECTIONAL & DEPTH EPA SPLITS -->
+          <div class="fb-splits-grid">
+            <div class="fb-split-box">
+              <div class="fb-split-title">LEFT LANE</div>
+              <div class="fb-split-main tabular">${leftSplit.comp}/${leftSplit.n} • ${leftSplit.yds} yds</div>
+              <div class="fb-split-sub tabular">${fmtEpa(leftSplit.epa)}</div>
+            </div>
+            <div class="fb-split-box">
+              <div class="fb-split-title">MIDDLE</div>
+              <div class="fb-split-main tabular">${midSplit.comp}/${midSplit.n} • ${midSplit.yds} yds</div>
+              <div class="fb-split-sub tabular">${fmtEpa(midSplit.epa)}</div>
+            </div>
+            <div class="fb-split-box">
+              <div class="fb-split-title">RIGHT LANE</div>
+              <div class="fb-split-main tabular">${rightSplit.comp}/${rightSplit.n} • ${rightSplit.yds} yds</div>
+              <div class="fb-split-sub tabular">${fmtEpa(rightSplit.epa)}</div>
+            </div>
+            ${passEvs.length ? `
+              <div class="fb-split-box">
+                <div class="fb-split-title">SHORT (&lt;10 AIR)</div>
+                <div class="fb-split-main tabular">${shortSplit.comp}/${shortSplit.n} • ${shortSplit.yds} yds</div>
+                <div class="fb-split-sub tabular">${fmtEpa(shortSplit.epa)}</div>
+              </div>
+              <div class="fb-split-box">
+                <div class="fb-split-title">INT (10–19)</div>
+                <div class="fb-split-main tabular">${intSplit.comp}/${intSplit.n} • ${intSplit.yds} yds</div>
+                <div class="fb-split-sub tabular">${fmtEpa(intSplit.epa)}</div>
+              </div>
+              <div class="fb-split-box">
+                <div class="fb-split-title">DEEP (20+ AIR)</div>
+                <div class="fb-split-main tabular">${deepSplit.comp}/${deepSplit.n} • ${deepSplit.yds} yds</div>
+                <div class="fb-split-sub tabular">${fmtEpa(deepSplit.epa)}</div>
+              </div>
+            ` : ''}
+          </div>
+
           <div class="vis-legend">
             <span><i class="leg-dot" style="background:${pal.accent}"></i>Catch Spot</span>
             <span><i class="leg-line" style="background:${pal.gain}"></i>YAC Run</span>
@@ -654,9 +721,9 @@ window.FantasyCast = window.FantasyCast || {};
           ${activeEv ? `
             <div class="vis-detail-card">
               <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:3px; flex-wrap:wrap;">
-                <strong style="font-size:12px;">${esc(activeEv.route || 'Play')} • ${esc(activeEv.clock || '')}</strong>
+                <strong style="font-size:12px;">${esc(activeEv.route || 'Play')}${activeEv.down ? ` • ${activeEv.down}${['st','nd','rd','th'][Math.min(3, activeEv.down - 1)]} &amp; ${activeEv.distance || 10}` : ''}${activeEv.formation ? ` • ${esc(activeEv.formation)}` : ''} • ${esc(activeEv.clock || '')}</strong>
                 <span class="tabular" style="font-family:var(--font-mono); font-size:11px; color:var(--accent-brand);">
-                  AIR ${activeEv.airYds || 0} YDS • YAC ${activeEv.yacYds || 0} YDS • TOTAL ${activeEv.totalYds || 0} YDS
+                  AIR ${activeEv.airYds || 0} • YAC ${activeEv.yacYds || 0} • ${typeof activeEv.epa === 'number' ? ((activeEv.epa > 0 ? '+' : '') + activeEv.epa.toFixed(2) + ' EPA') : ''} ${typeof activeEv.wpa === 'number' ? ('• ' + (activeEv.wpa > 0 ? '+' : '') + activeEv.wpa.toFixed(1) + '% WPA') : ''}
                 </span>
               </div>
               <div style="font-size:12px; color:var(--text-secondary);">${esc(activeEv.desc)}</div>
@@ -666,14 +733,27 @@ window.FantasyCast = window.FantasyCast || {};
       `;
     }
 
-    // ---- B. BASKETBALL (NBA / NCAAM): TRUE REGULATION 50x47FT HALF-COURT X & O SHOT CHART ----
+    // ---- B. BASKETBALL (NBA / NCAAM): TRUE UNMODIFIED COURT COORDS & ZERO MEASUREMENT LABELS ----
     if (base === 'basketball') {
-      // Exact scale: 10px = 1 ft! Court width = 500px (x: 20..520), Baseline y = 20 (0 ft), Rim = (270, 72.5) (25ft, 5.25ft)
-      // Corner 3 lines at x=50 (3ft) & x=490 (47ft) down to y=162 (14.2ft); 3PT arc radius = 237.5px (23.75ft) -> apex at y=310 (29ft)!
       const W = 540;
       const H = 430;
-      const ftX = (xFt) => 20 + Math.max(0.8, Math.min(49.2, xFt)) * 10;
-      const ftY = (yFt) => 20 + Math.max(1.5, Math.min(39.5, yFt)) * 10;
+      const isCollege = player.sport === 'NCAAM';
+      // 10px = 1ft; Baseline y=20, Rim=(270, 72.5). NBA 3PT R=237.5 (corners x=50/490 to y=162); NCAA Men's 3PT R=221.5 (corners x=53/487 to y=117).
+      const ftX = (xFt) => 20 + Math.max(0.6, Math.min(49.4, xFt)) * 10;
+      const ftY = (yFt) => 20 + Math.max(0.8, Math.min(39.8, yFt)) * 10;
+      const threeArcPath = isCollege
+        ? 'M 53 20 L 53 117 A 221.5 221.5 0 0 0 487 117 L 487 20'
+        : 'M 50 20 L 50 162 A 237.5 237.5 0 0 0 490 162 L 490 20';
+
+      if (!events.length) {
+        return `
+          <div class="player-vis-shell">
+            <div class="empty-state" style="border:1px solid var(--border-subtle); border-radius:6px; background:var(--bg-surface-2);">
+              No tracked field-goal attempts with court coordinates for <strong>${esc(player.name)}</strong> (${esc(player.teamAbbr)}) in this game.
+            </div>
+          </div>
+        `;
+      }
 
       const filtered = events.filter((ev) => {
         if (filter === 'makes') return ev.made;
@@ -685,16 +765,16 @@ window.FantasyCast = window.FantasyCast || {};
       const makes = events.filter((e) => e.made);
       const threes = events.filter((e) => e.pts === 3);
       const threeMakes = threes.filter((e) => e.made);
-      const twos = events.filter((e) => e.pts !== 3);
-      const twoMakes = twos.filter((e) => e.made);
       const pct = (m, a) => (a ? Math.round((m / a) * 100) + '%' : '—');
       const efg = events.length ? Math.round(((makes.length + 0.5 * threeMakes.length) / events.length) * 100) + '%' : '—';
 
       let markers = '';
       filtered.forEach((ev) => {
-        const pt = FC.normalizeCourtShotFeet(ev.xFt != null ? ev.xFt : 25, ev.yFt != null ? ev.yFt : 15, ev.pts || 2);
-        const x = ftX(pt.xFt);
-        const y = ftY(pt.yFt);
+        // Use exact unmodified coordinates for real live ESPN shots!
+        const xVal = ev.sourceType === 'espn-coord' ? ev.xFt : FC.normalizeCourtShotFeet(ev.xFt != null ? ev.xFt : 25, ev.yFt != null ? ev.yFt : 15, ev.pts || 2).xFt;
+        const yVal = ev.sourceType === 'espn-coord' ? ev.yFt : FC.normalizeCourtShotFeet(ev.xFt != null ? ev.xFt : 25, ev.yFt != null ? ev.yFt : 15, ev.pts || 2).yFt;
+        const x = ftX(xVal);
+        const y = ftY(yVal);
         const isSel = selectedId && selectedId === ev.id;
         const dim = selectedId && !isSel ? 0.24 : 1;
         if (ev.made) {
@@ -717,7 +797,7 @@ window.FantasyCast = window.FantasyCast || {};
 
       const activeEv = filtered.find((e) => e.id === selectedId) || filtered[0];
       const realCount = events.filter((e) => e.sourceType === 'espn-coord').length;
-      const srcNote = realCount > 0 ? `Live court coordinates (${realCount} tracked shots)` : events.some((e) => e.sourceType === 'boxscore-est') ? 'Zone-mapped from live boxscore splits' : 'Regulation 50×47 ft half-court geometry';
+      const srcNote = realCount > 0 ? `Verified live court coords (${realCount} shots)` : 'Demo shot locations';
 
       return `
         <div class="player-vis-shell">
@@ -737,22 +817,14 @@ window.FantasyCast = window.FantasyCast || {};
 
           <svg xmlns="http://www.w3.org/2000/svg" class="arena-svg" viewBox="0 0 ${W} ${H}" style="max-height:360px; border-radius:6px; border:1px solid var(--border-subtle);">
             <rect x="0" y="0" width="${W}" height="${H}" fill="${pal.courtBg}" />
-            <!-- Half-court boundary (50ft x 39ft visible) -->
             <rect x="20" y="20" width="500" height="390" fill="none" stroke="${pal.courtLine}" stroke-width="1.8" />
-            <!-- Paint / Key (16ft wide x 19ft deep) -->
             <rect x="190" y="20" width="160" height="190" fill="${hexToRgba(pal.accent, 0.06)}" stroke="${pal.courtLine}" stroke-width="1.5" />
-            <!-- Free Throw Circle (radius 6ft = 60px centered at 270, 210) -->
             <path d="M 210 210 A 60 60 0 0 0 330 210" fill="none" stroke="${pal.courtLine}" stroke-width="1.4" />
             <path d="M 210 210 A 60 60 0 0 1 330 210" fill="none" stroke="${pal.courtLine}" stroke-width="1.2" stroke-dasharray="5 5" opacity="0.6" />
-            <!-- Restricted Area (4ft radius around rim at 270, 72.5) -->
             <path d="M 230 72.5 A 40 40 0 0 0 310 72.5" fill="none" stroke="${pal.courtLine}" stroke-width="1.4" />
-            <!-- Backboard (4ft = y 60) & Rim (5.25ft = y 72.5) -->
             <line x1="240" y1="60" x2="300" y2="60" stroke="${pal.courtLine}" stroke-width="2.5" />
             <circle cx="270" cy="72.5" r="7.5" fill="none" stroke="#ea580c" stroke-width="2.2" />
-            <!-- Exact 23.75ft 3-Point Arc (Corner 3s at x=50 & x=490 down to y=162, true circular arc R=237.5 -> apex y=310) -->
-            <path d="M 50 20 L 50 162 A 237.5 237.5 0 0 0 490 162 L 490 20" fill="none" stroke="${pal.courtLine}" stroke-width="2" />
-            <!-- Subtle 3PT label -->
-            <text x="270" y="324" text-anchor="middle" fill="${pal.text}" opacity="0.55" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700">3PT LINE (23.75 FT)</text>
+            <path d="${threeArcPath}" fill="none" stroke="${pal.courtLine}" stroke-width="2" />
             ${markers}
           </svg>
 
@@ -765,7 +837,7 @@ window.FantasyCast = window.FantasyCast || {};
 
           ${activeEv ? `
             <div class="vis-detail-card">
-              <strong style="font-size:12px;">${esc(activeEv.zone || 'Shot')} • ${esc(activeEv.clock || '')}</strong>
+              <strong style="font-size:12px;">${esc(activeEv.zone || 'Shot')}${activeEv.distFt != null ? ` (${activeEv.distFt} ft)` : ''} • ${esc(activeEv.clock || '')}</strong>
               <span style="font-size:12px; color:var(--text-secondary); margin-left:8px;">${esc(activeEv.desc)}</span>
             </div>
           ` : ''}
