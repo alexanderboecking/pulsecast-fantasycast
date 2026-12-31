@@ -11,7 +11,9 @@ window.FantasyCast = window.FantasyCast || {};
   const BASE = 'https://site.api.espn.com/apis/site/v2/sports';
   const SPORT_PATHS = {
     NFL: 'football/nfl',
+    NCAAF: 'football/college-football',
     NBA: 'basketball/nba',
+    NCAAM: 'basketball/mens-college-basketball',
     MLB: 'baseball/mlb',
     NHL: 'hockey/nhl',
   };
@@ -42,9 +44,10 @@ window.FantasyCast = window.FantasyCast || {};
   }
 
   function defaultTeamStats(sport) {
-    if (sport === 'NFL') return { totalYds: 0, passYds: 0, rushYds: 0, firstDowns: 0, thirdDownPct: 0, turnovers: 0, sacks: 0, redZoneTd: 0 };
-    if (sport === 'NBA') return { fgm: 0, fga: 0, fgPct: 0, tpMade: 0, rebounds: 0, assists: 0, fastBreakPts: 0, turnovers: 0, blocks: 0 };
-    if (sport === 'MLB') return { hits: 0, homeRuns: 0, strikeouts: 0, walks: 0, lob: 0, hardHit: 0 };
+    const base = FC.getBaseSport(sport);
+    if (base === 'football') return { totalYds: 0, passYds: 0, rushYds: 0, firstDowns: 0, thirdDownPct: 0, turnovers: 0, sacks: 0, redZoneTd: 0 };
+    if (base === 'basketball') return { fgm: 0, fga: 0, fgPct: 0, tpMade: 0, rebounds: 0, assists: 0, fastBreakPts: 0, turnovers: 0, blocks: 0 };
+    if (base === 'baseball') return { hits: 0, homeRuns: 0, strikeouts: 0, walks: 0, lob: 0, hardHit: 0 };
     return { sog: 0, hits: 0, faceoffPct: 50, saves: 0, ppGoals: 0, blockedShots: 0 };
   }
 
@@ -69,9 +72,11 @@ window.FantasyCast = window.FantasyCast || {};
     const possTeamId = sit.possession || (sit.lastPlay && sit.lastPlay.team && sit.lastPlay.team.id);
     const possession = possTeamId && String(possTeamId) === String(awayTeam.id) ? 'away' : 'home';
 
+    const awayRank = awayComp.curatedRank && awayComp.curatedRank.current && awayComp.curatedRank.current <= 25 ? `#${awayComp.curatedRank.current} ` : '';
+    const homeRank = homeComp.curatedRank && homeComp.curatedRank.current && homeComp.curatedRank.current <= 25 ? `#${homeComp.curatedRank.current} ` : '';
+
     let ballOn = 50;
-    if (sport === 'NFL' && typeof sit.yardLine === 'number') {
-      // ESPN yardLine is yards from defending endzone or field yard; normalize into 0..100
+    if (FC.getBaseSport(sport) === 'football' && typeof sit.yardLine === 'number') {
       ballOn = Math.max(1, Math.min(99, sit.yardLine));
     }
     const down = sit.down || 1;
@@ -100,7 +105,7 @@ window.FantasyCast = window.FantasyCast || {};
       away: {
         espnId: String(awayTeam.id || ''),
         abbr: awayTeam.abbreviation || 'AWY',
-        city: awayTeam.location || '',
+        city: awayRank + (awayTeam.location || ''),
         name: awayTeam.shortDisplayName || awayTeam.name || 'Away',
         record: awayRec,
         color: safeColor(awayTeam.color, '#2563eb'),
@@ -111,7 +116,7 @@ window.FantasyCast = window.FantasyCast || {};
       home: {
         espnId: String(homeTeam.id || ''),
         abbr: homeTeam.abbreviation || 'HME',
-        city: homeTeam.location || '',
+        city: homeRank + (homeTeam.location || ''),
         name: homeTeam.shortDisplayName || homeTeam.name || 'Home',
         record: homeRec,
         color: safeColor(homeTeam.color, '#dc2626'),
@@ -184,8 +189,9 @@ window.FantasyCast = window.FantasyCast || {};
     const clockVal = (raw.clock && raw.clock.displayValue) || '';
     const clockStr = periodNum && clockVal ? `${FC.SPORTS[sport].periodLabel}${periodNum} ${clockVal}` : fallbackClock;
     const isScore = !!raw.scoringPlay || lower.includes('touchdown') || lower.includes('home run') || lower.includes('goal');
+    const baseSport = FC.getBaseSport(sport);
 
-    if (sport === 'NFL') {
+    if (baseSport === 'football') {
       const yds = typeof raw.statYardage === 'number' ? raw.statYardage : 0;
       const startYd = (raw.start && typeof raw.start.yardLine === 'number') ? raw.start.yardLine : (fallbackYard || 50);
       const endYd = (raw.end && typeof raw.end.yardLine === 'number')
@@ -232,7 +238,7 @@ window.FantasyCast = window.FantasyCast || {};
       };
     }
 
-    if (sport === 'NBA') {
+    if (baseSport === 'basketball') {
       const isTimeout = lower.includes('timeout');
       const isFoul = lower.includes('foul');
       const isReb = lower.includes('rebound');
@@ -291,7 +297,7 @@ window.FantasyCast = window.FantasyCast || {};
       };
     }
 
-    if (sport === 'MLB') {
+    if (baseSport === 'baseball') {
       const isHr = lower.includes('homered') || lower.includes('home run');
       const isDouble = lower.includes('doubled') || lower.includes('double');
       const isSingle = lower.includes('singled') || lower.includes('single');
@@ -362,7 +368,8 @@ window.FantasyCast = window.FantasyCast || {};
         if (st.label) statMap[st.label.toLowerCase()] = st.displayValue;
       });
 
-      if (game.sport === 'NFL') {
+      const baseSport = FC.getBaseSport(game.sport);
+      if (baseSport === 'football') {
         target.stats.totalYds = safeNum(statMap.totalyards || statMap['total yards']);
         target.stats.passYds = safeNum(statMap.netpassingyards || statMap.passingyards || statMap['passing']);
         target.stats.rushYds = safeNum(statMap.rushingyards || statMap['rushing']);
@@ -374,7 +381,7 @@ window.FantasyCast = window.FantasyCast || {};
           const att = parseSplitSecond(eff);
           target.stats.thirdDownPct = att > 0 ? Math.round((made / att) * 100) : 0;
         }
-      } else if (game.sport === 'NBA') {
+      } else if (baseSport === 'basketball') {
         target.stats.fgPct = safeNum(statMap.fieldgoalpct || statMap['field goal %']);
         target.stats.tpMade = parseSplitFirst(statMap['threepointfieldgoalsmade-threepointfieldgoalsattempted'] || statMap['3pt']);
         target.stats.rebounds = safeNum(statMap.totalrebounds || statMap.rebounds);
@@ -382,13 +389,13 @@ window.FantasyCast = window.FantasyCast || {};
         target.stats.fastBreakPts = safeNum(statMap.fastbreakpoints || statMap['fast break points']);
         target.stats.turnovers = safeNum(statMap.turnovers || statMap.totalturnovers);
         target.stats.blocks = safeNum(statMap.blocks);
-      } else if (game.sport === 'MLB') {
+      } else if (baseSport === 'baseball') {
         target.stats.hits = safeNum(statMap.hits);
         target.stats.homeRuns = safeNum(statMap.homeruns || statMap['home runs']);
         target.stats.strikeouts = safeNum(statMap.strikeouts);
         target.stats.walks = safeNum(statMap.walks || statMap.baseonballs);
         target.stats.lob = safeNum(statMap.leftonbase || statMap.lob);
-      } else if (game.sport === 'NHL') {
+      } else if (baseSport === 'hockey') {
         target.stats.sog = safeNum(statMap.shots || statMap.shotstotal || statMap['shots on goal']);
         target.stats.hits = safeNum(statMap.hits);
         target.stats.faceoffPct = safeNum(statMap.faceoffpercent || statMap['faceoff %']) || 50;
@@ -405,12 +412,13 @@ window.FantasyCast = window.FantasyCast || {};
 
     function getOrCreate(ath, teamAbbr) {
       const pid = `espn-${game.sport.toLowerCase()}-${ath.id || ath.displayName}`;
+      const baseSport = FC.getBaseSport(game.sport);
       if (!byId.has(pid)) {
-        const baseStats = game.sport === 'NFL'
-          ? { fpts: 0, passYds: 0, passTd: 0, rushYds: 0, rushTd: 0, rec: 0, recYds: 0, recTd: 0, tgt: 0, td: 0, airYds: 0, int: 0 }
-          : game.sport === 'NBA'
+        const baseStats = baseSport === 'football'
+          ? { fpts: 0, passYds: 0, passTd: 0, rushYds: 0, rushTd: 0, rec: 0, recYds: 0, recTd: 0, tgt: 0, yac: 0, drops: 0, td: 0, airYds: 0, int: 0 }
+          : baseSport === 'basketball'
             ? { fpts: 0, pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, tpm: 0, fgm: 0, fga: 0, fgPct: 0, tov: 0 }
-            : game.sport === 'MLB'
+            : baseSport === 'baseball'
               ? { fpts: 0, hits: 0, ab: 0, hr: 0, rbi: 0, runs: 0, bb: 0, so: 0, er: 0, exitVelo: 0 }
               : { fpts: 0, goals: 0, assists: 0, pts: 0, sog: 0, hits: 0, saves: 0, blk: 0 };
 
@@ -426,6 +434,7 @@ window.FantasyCast = window.FantasyCast || {};
           lastPlayAt: 0,
           fptsHistory: [],
           plays: [],
+          visualEvents: [],
         });
       }
       return byId.get(pid);
@@ -450,7 +459,8 @@ window.FantasyCast = window.FantasyCast || {};
             return null;
           };
 
-          if (game.sport === 'NFL') {
+          const baseSport = FC.getBaseSport(game.sport);
+          if (baseSport === 'football') {
             if (catName.includes('pass')) {
               p.stats.passYds += safeNum(getVal(['YDS']));
               p.stats.passTd += safeNum(getVal(['TD']));
@@ -467,7 +477,7 @@ window.FantasyCast = window.FantasyCast || {};
               p.stats.tgt += safeNum(getVal(['TGTS', 'TGT']));
               p.stats.td += safeNum(getVal(['TD']));
             }
-          } else if (game.sport === 'NBA') {
+          } else if (baseSport === 'basketball') {
             p.stats.pts = safeNum(getVal(['PTS']));
             p.stats.reb = safeNum(getVal(['REB']));
             p.stats.ast = safeNum(getVal(['AST']));
@@ -481,7 +491,7 @@ window.FantasyCast = window.FantasyCast || {};
               p.stats.fga = parseSplitSecond(fg);
               p.stats.fgPct = p.stats.fga > 0 ? Math.round((p.stats.fgm / p.stats.fga) * 100) : 0;
             }
-          } else if (game.sport === 'MLB') {
+          } else if (baseSport === 'baseball') {
             if (catName.includes('pitch')) {
               p.pos = 'P';
               p.stats.so = safeNum(getVal(['K', 'SO']));
@@ -496,7 +506,7 @@ window.FantasyCast = window.FantasyCast || {};
               p.stats.bb = safeNum(getVal(['BB']));
               p.stats.so = safeNum(getVal(['K', 'SO']));
             }
-          } else if (game.sport === 'NHL') {
+          } else if (baseSport === 'hockey') {
             if (catName.includes('goalie')) {
               p.pos = 'G';
               p.stats.saves = safeNum(getVal(['SV', 'SAVES']));
@@ -516,6 +526,7 @@ window.FantasyCast = window.FantasyCast || {};
     const list = Array.from(byId.values()).map((p) => {
       p.stats.fpts = FC.calcFantasyPoints(p, scoringFormat);
       p.fptsHistory = [Math.max(0, +(p.stats.fpts * 0.45).toFixed(1)), Math.max(0, +(p.stats.fpts * 0.78).toFixed(1)), p.stats.fpts];
+      p.visualEvents = FC.seedVisualEventsForPlayer ? FC.seedVisualEventsForPlayer(p) : [];
       return p;
     });
 
@@ -524,7 +535,7 @@ window.FantasyCast = window.FantasyCast || {};
   }
 
   FC.fetchLiveScoreboards = async function () {
-    const sports = ['NFL', 'NBA', 'MLB', 'NHL'];
+    const sports = ['NFL', 'NCAAF', 'NBA', 'NCAAM', 'MLB', 'NHL'];
     const results = await Promise.allSettled(
       sports.map(async (sp) => {
         const res = await fetch(`${BASE}/${SPORT_PATHS[sp]}/scoreboard`);
@@ -581,7 +592,8 @@ window.FantasyCast = window.FantasyCast || {};
     const homeTeamObj = { id: game.home.espnId, abbreviation: game.home.abbr };
     let rawPlays = [];
 
-    if (game.sport === 'NFL' && summary.drives) {
+    const baseSport = FC.getBaseSport(game.sport);
+    if (baseSport === 'football' && summary.drives) {
       const drives = [...(summary.drives.previous || [])];
       if (summary.drives.current) drives.push(summary.drives.current);
       if (drives.length) {
@@ -605,10 +617,10 @@ window.FantasyCast = window.FantasyCast || {};
       const mapped = recent.map((rp) => mapEspnPlay(rp, game.sport, awayTeamObj, homeTeamObj, game.espnClockText, game.ballOn));
       game.playLog = mapped;
       game.lastPlay = mapped[0];
-      if (game.sport === 'NFL' && typeof mapped[0].toYard === 'number') {
+      if (baseSport === 'football' && typeof mapped[0].toYard === 'number') {
         game.ballOn = mapped[0].toYard;
       }
-      if (game.sport === 'NBA') {
+      if (baseSport === 'basketball') {
         game.shots = mapped.slice(0, 14).map((p) => ({
           x: p.fromX,
           y: p.fromY,
