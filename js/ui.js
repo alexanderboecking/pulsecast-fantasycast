@@ -68,6 +68,19 @@ window.FantasyCast = window.FantasyCast || {};
   }
 
   // ==================== TOP TICKER & SPORT FILTERS ====================
+  FC.getFilteredGames = function (state) {
+    const activeSports = state.prefs.activeSports || [];
+    const levelFilter = state.levelFilter || 'ALL';
+    const sportFilter = state.sportFilter || 'ALL';
+    return state.games.filter((g) => {
+      if (!activeSports.includes(g.sport)) return false;
+      const spInfo = FC.SPORTS[g.sport];
+      if (levelFilter !== 'ALL' && (!spInfo || spInfo.level !== levelFilter)) return false;
+      if (sportFilter !== 'ALL' && g.sport !== sportFilter) return false;
+      return true;
+    });
+  };
+
   FC.renderHeader = function (state) {
     const pillsEl = document.getElementById('sportFilterPills');
     const stripEl = document.getElementById('scorebugStrip');
@@ -77,28 +90,65 @@ window.FantasyCast = window.FantasyCast || {};
       badgeEl.textContent = state.prefs.watchedPlayerIds.length + state.prefs.watchedTeamAbbrs.length;
     }
 
-    const activeSports = state.prefs.activeSports;
-    const sportBtns = [
-      { id: 'ALL', label: 'ALL', icon: '⚡' },
-      { id: 'PRO', label: 'PRO', icon: '🏆' },
-      { id: 'COLLEGE', label: 'COLLEGE', icon: '🎓' },
-    ].concat(activeSports.filter((sp) => FC.SPORTS[sp]).map((sp) => ({ id: sp, label: sp, icon: FC.SPORTS[sp].icon })));
+    const activeSports = (state.prefs.activeSports || []).filter((sp) => FC.SPORTS[sp]);
+    const levelFilter = state.levelFilter || 'ALL';
+    const sportFilter = state.sportFilter || 'ALL';
+    const proLeagues = activeSports.filter((sp) => FC.SPORTS[sp].level === 'PRO');
+    const collegeLeagues = activeSports.filter((sp) => FC.SPORTS[sp].level === 'COLLEGE');
 
-    pillsEl.innerHTML = sportBtns.map((b) => `
-      <button class="sport-pill ${state.sportFilter === b.id ? 'active' : ''}" data-sport-filter="${b.id}">
-        <span>${b.icon}</span><span>${b.label}</span>
-      </button>
-    `).join('');
-
-    const visibleGames = state.games.filter((g) => {
-      if (!activeSports.includes(g.sport)) return false;
-      if (state.sportFilter === 'PRO') return FC.SPORTS[g.sport]?.level === 'PRO';
-      if (state.sportFilter === 'COLLEGE') return FC.SPORTS[g.sport]?.level === 'COLLEGE';
-      if (state.sportFilter !== 'ALL' && g.sport !== state.sportFilter) return false;
-      return true;
+    const countBySport = {};
+    state.games.forEach((g) => {
+      countBySport[g.sport] = (countBySport[g.sport] || 0) + 1;
     });
 
-    stripEl.innerHTML = visibleGames.map((g) => {
+    const renderLeagueBtn = (sp) => {
+      const hasGames = (countBySport[sp] || 0) > 0;
+      const isCol = FC.SPORTS[sp].level === 'COLLEGE';
+      return `
+        <button class="sport-pill ${sportFilter === sp ? 'active' : ''} ${isCol ? 'is-college' : ''} ${hasGames ? '' : 'is-empty'}" data-sport-filter="${sp}" title="${esc(FC.SPORTS[sp].name)}">
+          <span>${sp}</span>
+        </button>
+      `;
+    };
+
+    const allScopeLabel = levelFilter === 'PRO' ? 'All Pro' : levelFilter === 'COLLEGE' ? 'All College' : 'All Sports';
+    let leaguesHtml = `
+      <button class="sport-pill ${sportFilter === 'ALL' ? 'active' : ''}" data-sport-filter="ALL">
+        <span>${allScopeLabel}</span>
+      </button>
+    `;
+
+    if (levelFilter === 'PRO') {
+      leaguesHtml += proLeagues.map(renderLeagueBtn).join('');
+    } else if (levelFilter === 'COLLEGE') {
+      leaguesHtml += collegeLeagues.map(renderLeagueBtn).join('');
+    } else {
+      if (proLeagues.length) {
+        leaguesHtml += `<span class="league-group-tag">PRO</span>` + proLeagues.map(renderLeagueBtn).join('');
+      }
+      if (proLeagues.length && collegeLeagues.length) {
+        leaguesHtml += `<span class="league-sub-divider" aria-hidden="true"></span>`;
+      }
+      if (collegeLeagues.length) {
+        leaguesHtml += `<span class="league-group-tag is-college">NCAA</span>` + collegeLeagues.map(renderLeagueBtn).join('');
+      }
+    }
+
+    pillsEl.innerHTML = `
+      <div class="level-switch" role="group" aria-label="Competition level">
+        <button class="level-btn ${levelFilter === 'ALL' ? 'active' : ''}" data-level-filter="ALL">All</button>
+        <button class="level-btn ${levelFilter === 'PRO' ? 'active' : ''}" data-level-filter="PRO">Pro</button>
+        <button class="level-btn ${levelFilter === 'COLLEGE' ? 'active' : ''}" data-level-filter="COLLEGE">College</button>
+      </div>
+      <span class="filter-divider" aria-hidden="true"></span>
+      <div class="league-filter-group" role="tablist" aria-label="League filter">
+        ${leaguesHtml}
+      </div>
+    `;
+
+    const visibleGames = FC.getFilteredGames(state);
+
+    stripEl.innerHTML = visibleGames.length ? visibleGames.map((g) => {
       const isActive = g.id === state.activeGameId;
       const rz = FC.isNflRedZone(g);
       const watchedHere = g.players.filter((p) => state.prefs.watchedPlayerIds.includes(p.id)).length;
@@ -132,7 +182,7 @@ window.FantasyCast = window.FantasyCast || {};
           </div>
         </button>
       `;
-    }).join('');
+    }).join('') : `<div class="scorebug-empty">No ${sportFilter !== 'ALL' ? esc(sportFilter) : levelFilter !== 'ALL' ? esc(levelFilter.toLowerCase()) : ''} games on this slate.</div>`;
   };
 
   // ==================== PLAYER STATS TABLE ====================
@@ -601,13 +651,7 @@ window.FantasyCast = window.FantasyCast || {};
 
   // ==================== MULTI-CAST GRID VIEW ====================
   function renderMultiCastView(state) {
-    const games = state.games.filter((g) => {
-      if (!state.prefs.activeSports.includes(g.sport)) return false;
-      if (state.sportFilter === 'PRO') return FC.SPORTS[g.sport]?.level === 'PRO';
-      if (state.sportFilter === 'COLLEGE') return FC.SPORTS[g.sport]?.level === 'COLLEGE';
-      if (state.sportFilter !== 'ALL' && g.sport !== state.sportFilter) return false;
-      return true;
-    });
+    const games = FC.getFilteredGames(state);
 
     return `
       <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
@@ -689,11 +733,7 @@ window.FantasyCast = window.FantasyCast || {};
   // ==================== TEAM STATS CENTER ====================
   function renderTeamsCenterView(state) {
     const teamCards = [];
-    state.games.forEach((g) => {
-      if (!state.prefs.activeSports.includes(g.sport)) return;
-      if (state.sportFilter === 'PRO' && FC.SPORTS[g.sport]?.level !== 'PRO') return;
-      if (state.sportFilter === 'COLLEGE' && FC.SPORTS[g.sport]?.level !== 'COLLEGE') return;
-      if (state.sportFilter !== 'ALL' && state.sportFilter !== 'PRO' && state.sportFilter !== 'COLLEGE' && g.sport !== state.sportFilter) return;
+    FC.getFilteredGames(state).forEach((g) => {
 
       ['away', 'home'].forEach((side) => {
         const team = g[side];
