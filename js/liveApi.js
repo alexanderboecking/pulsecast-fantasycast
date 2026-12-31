@@ -263,8 +263,7 @@ window.FantasyCast = window.FantasyCast || {};
         result: isSteal ? 'turnover' : (isMiss || pts === 0) ? 'miss' : 'made',
         teamSide, teamAbbr, clock: clockStr,
         fromX: fullX, fromY: fullY, xFt, yFt, hasRealCoord,
-        assistX: lower.includes('assists') ? (isAway ? 58 : 42) : null,
-        assistY: lower.includes('assists') ? 50 : null,
+        assistX: null, assistY: null,
         rimX: isAway ? 91 : 9, rimY: 50, pts, headline, description: text,
         primaryPlayerId: null, secondaryPlayerId: null, isScore: pts > 0, isBigPlay: pts === 3 || (isDunk && pts > 0) || isSteal,
       };
