@@ -32,17 +32,18 @@ window.FantasyCast = window.FantasyCast || {};
 
   function getPlayerSummaryLine(p) {
     const s = p.stats;
-    if (p.sport === 'NFL') {
+    const base = FC.getBaseSport(p.sport);
+    if (base === 'football') {
       if (p.pos === 'QB') return `${s.passYds} PASS • ${s.passTd} TD • ${s.rushYds} RUSH`;
       if (p.pos === 'RB') return `${s.rushYds} RUSH • ${s.rec} REC ${s.recYds} YD • ${s.td} TD`;
-      return `${s.rec}/${s.tgt} REC • ${s.recYds} YDS • ${s.td} TD`;
+      return `${s.rec}/${s.tgt} REC • ${s.recYds} YDS • ${s.yac || 0} YAC`;
     }
-    if (p.sport === 'NBA') return `${s.pts} PTS • ${s.reb} REB • ${s.ast} AST • ${s.tpm} 3PM`;
-    if (p.sport === 'MLB') {
+    if (base === 'basketball') return `${s.pts} PTS • ${s.reb} REB • ${s.ast} AST • ${s.tpm} 3PM`;
+    if (base === 'baseball') {
       if (p.pos === 'P') return `${s.so} K • ${s.bb} BB • ${s.er || 0} ER`;
       return `${s.hits}-${s.ab} • ${s.hr} HR • ${s.rbi} RBI`;
     }
-    if (p.sport === 'NHL') {
+    if (base === 'hockey') {
       if (p.pos === 'G') return `${s.saves} SAVES`;
       return `${s.goals} G • ${s.assists} A • ${s.sog} SOG`;
     }
@@ -76,8 +77,11 @@ window.FantasyCast = window.FantasyCast || {};
     }
 
     const activeSports = state.prefs.activeSports;
-    const sportBtns = [{ id: 'ALL', label: 'ALL', icon: '⚡' }]
-      .concat(activeSports.map((sp) => ({ id: sp, label: sp, icon: FC.SPORTS[sp].icon })));
+    const sportBtns = [
+      { id: 'ALL', label: 'ALL', icon: '⚡' },
+      { id: 'PRO', label: 'PRO', icon: '🏆' },
+      { id: 'COLLEGE', label: 'COLLEGE', icon: '🎓' },
+    ].concat(activeSports.filter((sp) => FC.SPORTS[sp]).map((sp) => ({ id: sp, label: sp, icon: FC.SPORTS[sp].icon })));
 
     pillsEl.innerHTML = sportBtns.map((b) => `
       <button class="sport-pill ${state.sportFilter === b.id ? 'active' : ''}" data-sport-filter="${b.id}">
@@ -87,6 +91,8 @@ window.FantasyCast = window.FantasyCast || {};
 
     const visibleGames = state.games.filter((g) => {
       if (!activeSports.includes(g.sport)) return false;
+      if (state.sportFilter === 'PRO') return FC.SPORTS[g.sport]?.level === 'PRO';
+      if (state.sportFilter === 'COLLEGE') return FC.SPORTS[g.sport]?.level === 'COLLEGE';
       if (state.sportFilter !== 'ALL' && g.sport !== state.sportFilter) return false;
       return true;
     });
@@ -353,7 +359,7 @@ window.FantasyCast = window.FantasyCast || {};
       return true;
     });
 
-    const driveBarHtml = game.sport === 'NFL' && game.drivePlays && game.drivePlays.length
+    const driveBarHtml = FC.getBaseSport(game.sport) === 'football' && game.drivePlays && game.drivePlays.length
       ? `
         <div class="drive-bar">
           <div>
@@ -369,55 +375,157 @@ window.FantasyCast = window.FantasyCast || {};
       `
       : '';
 
+    const sbStyle = state.prefs.scoreboardStyle || 'minimal';
+    const arenaStyle = state.prefs.arenaStyle || 'analytic';
+    const animIntensity = state.prefs.animIntensity || 'subtle';
+
+    let scoreboardHtml = '';
+    if (sbStyle === 'compact') {
+      scoreboardHtml = `
+        <div class="matchup-banner sb-compact">
+          <div class="sb-compact-team">
+            <span class="sb-compact-bar" style="background:${game.away.color}"></span>
+            <span>${esc(game.away.city)} ${esc(game.away.name)}</span>
+            <span class="sb-compact-score tabular">${game.away.score}</span>
+            <button class="star-btn ${awayFollowed ? 'starred' : ''}" data-toggle-watch-team="${game.away.abbr}" title="Follow ${esc(game.away.name)}">${starIcon(awayFollowed)}</button>
+          </div>
+          <div class="sb-compact-meta tabular">
+            <span style="color:var(--accent-brand)">${esc(game.sport)}</span>
+            <span>•</span>
+            <span>${esc(FC.formatClock(game))}</span>
+            <span>•</span>
+            <span class="${rz ? 'redzone-text' : ''}" style="color:${rz ? 'var(--accent-live)' : 'var(--text-primary)'}">${esc(FC.formatSituation(game))}</span>
+          </div>
+          <div class="sb-compact-team">
+            <button class="star-btn ${homeFollowed ? 'starred' : ''}" data-toggle-watch-team="${game.home.abbr}" title="Follow ${esc(game.home.name)}">${starIcon(homeFollowed)}</button>
+            <span class="sb-compact-score tabular">${game.home.score}</span>
+            <span>${esc(game.home.city)} ${esc(game.home.name)}</span>
+            <span class="sb-compact-bar" style="background:${game.home.color}"></span>
+          </div>
+        </div>
+      `;
+    } else {
+      scoreboardHtml = `
+        <div class="matchup-banner ${sbStyle === 'minimal' ? 'sb-minimal' : ''}" style="--away-tint:${hexToRgba(game.away.color, 0.24)}; --home-tint:${hexToRgba(game.home.color, 0.24)};">
+          <div class="team-side away">
+            <div class="team-badge ${game.possession === 'away' ? 'has-poss' : ''}" style="background:${game.away.color}">${esc(game.away.abbr)}</div>
+            <div class="team-meta">
+              <div class="team-name-row">
+                <span class="team-city-name">${esc(game.away.city)} ${esc(game.away.name)}</span>
+                <button class="star-btn ${awayFollowed ? 'starred' : ''}" data-toggle-watch-team="${game.away.abbr}" title="Follow ${esc(game.away.name)}">
+                  ${starIcon(awayFollowed)}
+                </button>
+              </div>
+              <span class="team-record">${esc(game.away.record)} • ${game.possession === 'away' ? 'OFFENSE' : 'DEFENSE'}</span>
+            </div>
+            <div class="team-big-score tabular ${state.lastScoreGameId === game.id && state.lastScoreSide === 'away' ? 'score-pop' : ''}">${game.away.score}</div>
+          </div>
+
+          <div class="matchup-center-clock">
+            <div class="clock-primary tabular">
+              <span class="clock-period">${esc(game.sport)}</span>
+              <span>•</span>
+              <span>${esc(FC.formatClock(game))}</span>
+            </div>
+            <div class="clock-situation ${rz ? 'redzone-text' : ''}">${esc(FC.formatSituation(game))}</div>
+          </div>
+
+          <div class="team-side home">
+            <div class="team-badge ${game.possession === 'home' ? 'has-poss' : ''}" style="background:${game.home.color}">${esc(game.home.abbr)}</div>
+            <div class="team-meta">
+              <div class="team-name-row">
+                <span class="team-city-name">${esc(game.home.city)} ${esc(game.home.name)}</span>
+                <button class="star-btn ${homeFollowed ? 'starred' : ''}" data-toggle-watch-team="${game.home.abbr}" title="Follow ${esc(game.home.name)}">
+                  ${starIcon(homeFollowed)}
+                </button>
+              </div>
+              <span class="team-record">${esc(game.home.record)} • ${game.possession === 'home' ? 'OFFENSE' : 'DEFENSE'}</span>
+            </div>
+            <div class="team-big-score tabular ${state.lastScoreGameId === game.id && state.lastScoreSide === 'home' ? 'score-pop' : ''}">${game.home.score}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    const stageFocusPlayer = state.stagePlayerMapId
+      ? game.players.find((pl) => pl.id === state.stagePlayerMapId)
+      : null;
+
+    const stageContentHtml = stageFocusPlayer
+      ? `
+        <div class="field-stage-wrap" style="padding:12px 14px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
+            <div style="display:flex; align-items:center; gap:8px;">
+              <strong style="font-family:var(--font-display); font-size:17px; letter-spacing:0.04em; text-transform:uppercase;">
+                ${esc(stageFocusPlayer.name)} (${esc(stageFocusPlayer.teamAbbr)} ${esc(stageFocusPlayer.pos)}) — Advanced Visual Chart
+              </strong>
+            </div>
+            <button class="seg-btn active" data-clear-stage-player="1">← Back to Live Field</button>
+          </div>
+          ${FC.renderPlayerAnalyticsChart(stageFocusPlayer, {
+            theme: state.prefs.theme,
+            arenaStyle,
+            filter: state.visFilter,
+            selectedEventId: state.visSelectedEventId,
+          })}
+        </div>
+      `
+      : `
+        <div class="field-stage-wrap">
+          ${FC.renderArenaVisualizer(game, {
+            overridePlay: displayPlay,
+            nonce: state.animNonce,
+            arenaStyle,
+            animIntensity,
+            theme: state.prefs.theme,
+          })}
+        </div>
+      `;
+
     return `
       <div class="cast-layout">
         <!-- LEFT MAIN STAGE -->
         <div class="cast-main-col">
           <!-- HERO LIVE ANIMATED CAST -->
           <section class="panel hero-cast-card">
-            <div class="matchup-banner" style="--away-tint:${hexToRgba(game.away.color, 0.24)}; --home-tint:${hexToRgba(game.home.color, 0.24)};">
-              <div class="team-side away">
-                <div class="team-badge ${game.possession === 'away' ? 'has-poss' : ''}" style="background:${game.away.color}">${esc(game.away.abbr)}</div>
-                <div class="team-meta">
-                  <div class="team-name-row">
-                    <span class="team-city-name">${esc(game.away.city)} ${esc(game.away.name)}</span>
-                    <button class="star-btn ${awayFollowed ? 'starred' : ''}" data-toggle-watch-team="${game.away.abbr}" title="Follow ${esc(game.away.name)}">
-                      ${starIcon(awayFollowed)}
-                    </button>
-                  </div>
-                  <span class="team-record">${esc(game.away.record)} • ${game.possession === 'away' ? 'OFFENSE' : 'DEFENSE'}</span>
-                </div>
-                <div class="team-big-score tabular ${state.lastScoreGameId === game.id && state.lastScoreSide === 'away' ? 'score-pop' : ''}">${game.away.score}</div>
-              </div>
+            ${scoreboardHtml}
 
-              <div class="matchup-center-clock">
-                <div class="clock-primary tabular">
-                  <span class="clock-period">${esc(game.sport)}</span>
-                  <span>•</span>
-                  <span>${esc(FC.formatClock(game))}</span>
-                </div>
-                <div class="clock-situation ${rz ? 'redzone-text' : ''}">${esc(FC.formatSituation(game))}</div>
+            <!-- CUSTOMIZABLE VISUALS & PLAYER FILM BAR -->
+            <div class="stage-visual-bar">
+              <div class="stage-visual-group">
+                <span class="stage-label">STAGE</span>
+                <select class="stage-select" id="stagePlayerSelect" title="Switch between live play field and individual player X's & O's / WR Catch+YAC+Drop map">
+                  <option value="">Live Play Visualizer</option>
+                  ${game.players.map((pl) => `
+                    <option value="${esc(pl.id)}" ${stageFocusPlayer && stageFocusPlayer.id === pl.id ? 'selected' : ''}>
+                      Player Visual: ${esc(pl.name)} (${esc(pl.pos)}, ${esc(pl.teamAbbr)})
+                    </option>
+                  `).join('')}
+                </select>
               </div>
-
-              <div class="team-side home">
-                <div class="team-badge ${game.possession === 'home' ? 'has-poss' : ''}" style="background:${game.home.color}">${esc(game.home.abbr)}</div>
-                <div class="team-meta">
-                  <div class="team-name-row">
-                    <span class="team-city-name">${esc(game.home.city)} ${esc(game.home.name)}</span>
-                    <button class="star-btn ${homeFollowed ? 'starred' : ''}" data-toggle-watch-team="${game.home.abbr}" title="Follow ${esc(game.home.name)}">
-                      ${starIcon(homeFollowed)}
-                    </button>
-                  </div>
-                  <span class="team-record">${esc(game.home.record)} • ${game.possession === 'home' ? 'OFFENSE' : 'DEFENSE'}</span>
+              <div class="stage-visual-group">
+                <span class="stage-label">FIELD</span>
+                <div class="filter-seg">
+                  <button class="seg-btn ${arenaStyle === 'analytic' ? 'active' : ''}" data-set-arena-style="analytic" title="Clean matte tactical view">Analytic</button>
+                  <button class="seg-btn ${arenaStyle === 'chalkboard' ? 'active' : ''}" data-set-arena-style="chalkboard" title="Coach's X & O schematic">X &amp; O</button>
+                  <button class="seg-btn ${arenaStyle === 'broadcast' ? 'active' : ''}" data-set-arena-style="broadcast" title="ESPN broadcast graphics">Broadcast</button>
                 </div>
-                <div class="team-big-score tabular ${state.lastScoreGameId === game.id && state.lastScoreSide === 'home' ? 'score-pop' : ''}">${game.home.score}</div>
+                <span class="stage-label" style="margin-left:4px;">BAR</span>
+                <div class="filter-seg">
+                  <button class="seg-btn ${sbStyle === 'minimal' ? 'active' : ''}" data-set-sb-style="minimal">Minimal</button>
+                  <button class="seg-btn ${sbStyle === 'compact' ? 'active' : ''}" data-set-sb-style="compact">Compact</button>
+                  <button class="seg-btn ${sbStyle === 'broadcast' ? 'active' : ''}" data-set-sb-style="broadcast">Banner</button>
+                </div>
+                <span class="stage-label" style="margin-left:4px;">MOTION</span>
+                <div class="filter-seg">
+                  <button class="seg-btn ${animIntensity === 'subtle' ? 'active' : ''}" data-set-anim="subtle">Subtle</button>
+                  <button class="seg-btn ${animIntensity === 'full' ? 'active' : ''}" data-set-anim="full">Full</button>
+                  <button class="seg-btn ${animIntensity === 'static' ? 'active' : ''}" data-set-anim="static">Static</button>
+                </div>
               </div>
             </div>
 
-            <!-- ANIMATED LIVE ARENA -->
-            <div class="field-stage-wrap">
-              ${FC.renderArenaVisualizer(game, { overridePlay: displayPlay, nonce: state.animNonce })}
-            </div>
+            ${stageContentHtml}
 
             <!-- LATEST PLAY TICKER + REPLAY BUTTON -->
             <div class="latest-play-strip">
@@ -522,6 +630,8 @@ window.FantasyCast = window.FantasyCast || {};
   function renderMultiCastView(state) {
     const games = state.games.filter((g) => {
       if (!state.prefs.activeSports.includes(g.sport)) return false;
+      if (state.sportFilter === 'PRO') return FC.SPORTS[g.sport]?.level === 'PRO';
+      if (state.sportFilter === 'COLLEGE') return FC.SPORTS[g.sport]?.level === 'COLLEGE';
       if (state.sportFilter !== 'ALL' && g.sport !== state.sportFilter) return false;
       return true;
     });
@@ -555,7 +665,7 @@ window.FantasyCast = window.FantasyCast || {};
                 </div>
               </div>
               <div class="field-stage-wrap" style="padding:8px 10px;">
-                ${FC.renderArenaVisualizer(g, { compact: true, nonce: state.animNonce })}
+                ${FC.renderArenaVisualizer(g, { compact: true, nonce: state.animNonce, arenaStyle: state.prefs.arenaStyle, animIntensity: state.prefs.animIntensity, theme: state.prefs.theme })}
               </div>
               <div class="latest-play-strip" style="padding:8px 12px;">
                 <span class="latest-play-desc" style="font-size:12px;">${esc(g.lastPlay ? g.lastPlay.description : 'Live')}</span>
@@ -612,7 +722,9 @@ window.FantasyCast = window.FantasyCast || {};
     const teamCards = [];
     state.games.forEach((g) => {
       if (!state.prefs.activeSports.includes(g.sport)) return;
-      if (state.sportFilter !== 'ALL' && g.sport !== state.sportFilter) return;
+      if (state.sportFilter === 'PRO' && FC.SPORTS[g.sport]?.level !== 'PRO') return;
+      if (state.sportFilter === 'COLLEGE' && FC.SPORTS[g.sport]?.level !== 'COLLEGE') return;
+      if (state.sportFilter !== 'ALL' && state.sportFilter !== 'PRO' && state.sportFilter !== 'COLLEGE' && g.sport !== state.sportFilter) return;
 
       ['away', 'home'].forEach((side) => {
         const team = g[side];
@@ -729,6 +841,22 @@ window.FantasyCast = window.FantasyCast || {};
       </div>
 
       <div style="padding:0 20px 16px;">
+        <div class="section-label">
+          ${FC.getBaseSport(player.sport) === 'football'
+            ? 'Advanced Route Map: Targets, Drops (✕), Catch Spot (●), YAC Run & Tackle (■)'
+            : FC.getBaseSport(player.sport) === 'basketball'
+              ? 'Advanced X & O Shot Chart & Efficiency Splits'
+              : 'Advanced Player Spatial Visual Chart'}
+        </div>
+        ${FC.renderPlayerAnalyticsChart(player, {
+          theme: state.prefs.theme,
+          arenaStyle: state.prefs.arenaStyle,
+          filter: state.visFilter,
+          selectedEventId: state.visSelectedEventId,
+        })}
+      </div>
+
+      <div style="padding:0 20px 16px;">
         <div class="section-label">Live Fantasy Point Momentum</div>
         <div style="background:var(--bg-surface-2); border:1px solid var(--border-subtle); border-radius:10px; padding:10px 12px;">
           ${FC.renderPlayerSparkline(player, color)}
@@ -781,7 +909,7 @@ window.FantasyCast = window.FantasyCast || {};
       bodyHtml = `
         <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
           <div class="filter-seg">
-            ${['ALL', 'NFL', 'NBA', 'MLB', 'NHL'].map((sp) => `
+            ${['ALL', 'NFL', 'NCAAF', 'NBA', 'NCAAM', 'MLB', 'NHL'].map((sp) => `
               <button class="seg-btn ${spFilter === sp ? 'active' : ''}" data-custom-player-sport="${sp}">${sp}</button>
             `).join('')}
           </div>
@@ -891,7 +1019,7 @@ window.FantasyCast = window.FantasyCast || {};
     } else {
       bodyHtml = `
         <div class="section-label">Interface Style (UI Theme)</div>
-        <div class="chip-grid" style="margin-bottom:20px;">
+        <div class="chip-grid" style="margin-bottom:18px;">
           ${Object.values(FC.THEMES).map((th) => `
             <button class="toggle-chip ${state.prefs.theme === th.id ? 'selected' : ''}" data-set-theme="${th.id}">
               <span>${esc(th.name)}</span>
@@ -900,7 +1028,30 @@ window.FantasyCast = window.FantasyCast || {};
           `).join('')}
         </div>
 
-        <div class="section-label">NFL Fantasy Scoring Format</div>
+        <div class="section-label">Field / Arena Visual Style (Dial Down Arcade Feel)</div>
+        <div class="chip-grid" style="margin-bottom:18px;">
+          ${FC.VISUAL_PRESETS.arenaStyle.map((opt) => `
+            <button class="toggle-chip ${state.prefs.arenaStyle === opt.id ? 'selected' : ''}" data-set-arena-style="${opt.id}">
+              <span>${esc(opt.name)}</span>
+            </button>
+          `).join('')}
+        </div>
+
+        <div class="section-label">Main Scoreboard Style &amp; Animation Motion</div>
+        <div class="chip-grid" style="margin-bottom:18px;">
+          ${FC.VISUAL_PRESETS.scoreboardStyle.map((opt) => `
+            <button class="toggle-chip ${state.prefs.scoreboardStyle === opt.id ? 'selected' : ''}" data-set-sb-style="${opt.id}">
+              <span>Bar: ${esc(opt.name)}</span>
+            </button>
+          `).join('')}
+          ${FC.VISUAL_PRESETS.animIntensity.map((opt) => `
+            <button class="toggle-chip ${state.prefs.animIntensity === opt.id ? 'selected-gold' : ''}" data-set-anim="${opt.id}">
+              <span>Motion: ${esc(opt.name)}</span>
+            </button>
+          `).join('')}
+        </div>
+
+        <div class="section-label">Football Fantasy Scoring Format (NFL &amp; NCAAF)</div>
         <div class="chip-grid" style="margin-bottom:20px;">
           ${Object.values(FC.SCORING_FORMATS).map((fmt) => `
             <button class="toggle-chip ${state.prefs.scoringFormat === fmt.id ? 'selected-gold' : ''}" data-set-scoring="${fmt.id}">
