@@ -62,11 +62,17 @@ window.FantasyCast = window.FantasyCast || {};
     const H = 360;
     const padX = 80;
     const fieldW = 800;
+    const fieldTop = 14;
+    const fieldH = H - 28;
     const ydX = (y) => padX + Math.max(0, Math.min(100, y)) * (fieldW / 100);
-    const pctY = (p) => 28 + (Math.max(5, Math.min(95, p)) / 100) * (H - 56);
+    // Exact full-width 0..100% lateral mapping across the 160ft field (14..346)
+    const pctY = (p) => fieldTop + (Math.max(2, Math.min(98, p)) / 100) * fieldH;
 
     const pal = getPalette(opts.theme);
     const isCollege = game.sport === 'NCAAF';
+    const hashBounds = FC.getHashBounds(game.sport);
+    const hashTopY = pctY(hashBounds.left);
+    const hashBotY = pctY(hashBounds.right);
     const awayColor = game.away.color;
     const homeColor = game.home.color;
     const offTeam = game[game.possession];
@@ -79,19 +85,18 @@ window.FantasyCast = window.FantasyCast || {};
       turfBands += `<rect x="${ydX(y)}" y="0" width="${fieldW / 20}" height="${H}" fill="${fill}" />`;
     }
 
-    const hashTop = isCollege ? 106 : 126;
-    const hashBot = isCollege ? 248 : 228;
     let markings = '';
     for (let y = 0; y <= 100; y += 5) {
       const x = ydX(y);
       const isMajor = y % 10 === 0;
       markings += `<line x1="${x}" y1="14" x2="${x}" y2="${H - 14}" stroke="${isMajor ? pal.line : pal.lineSub}" stroke-width="${isMajor ? 1.4 : 1}" />`;
     }
+    // Exact regulation hash marks (NFL 44.2% / 55.8%, NCAA 37.5% / 62.5%)
     for (let y = 1; y < 100; y++) {
       if (y % 5 === 0) continue;
       const x = ydX(y);
-      markings += `<line x1="${x}" y1="${hashTop}" x2="${x}" y2="${hashTop + 5}" stroke="${pal.line}" stroke-width="1" opacity="0.6" />`;
-      markings += `<line x1="${x}" y1="${hashBot}" x2="${x}" y2="${hashBot + 5}" stroke="${pal.line}" stroke-width="1" opacity="0.6" />`;
+      markings += `<line x1="${x}" y1="${(hashTopY - 2.5).toFixed(1)}" x2="${x}" y2="${(hashTopY + 2.5).toFixed(1)}" stroke="${pal.line}" stroke-width="1.1" opacity="0.72" />`;
+      markings += `<line x1="${x}" y1="${(hashBotY - 2.5).toFixed(1)}" x2="${x}" y2="${(hashBotY + 2.5).toFixed(1)}" stroke="${pal.line}" stroke-width="1.1" opacity="0.72" />`;
     }
     [10, 20, 30, 40, 50, 40, 30, 20, 10].forEach((n, idx) => {
       const x = ydX((idx + 1) * 10);
@@ -119,7 +124,7 @@ window.FantasyCast = window.FantasyCast || {};
       const x1 = ydX(play.fromYard);
       const xCatch = ydX(play.catchYard != null ? play.catchYard : play.toYard);
       const x2 = ydX(play.toYard);
-      const y1 = pctY(play.qbY || 50);
+      const y1 = pctY(FC.clampToHashes(play.qbY != null ? play.qbY : 50, game.sport));
       const y2 = pctY(play.targetY || 50);
       const y3 = pctY(play.yacY || play.targetY || 50);
       const isLoss = play.yards < 0 || play.result === 'sack' || play.result === 'interception';
@@ -269,6 +274,8 @@ window.FantasyCast = window.FantasyCast || {};
           <line x1="${losX}" y1="14" x2="${losX}" y2="${H - 14}" stroke="${pal.accent}" stroke-width="2.2" />
           <rect x="${losX - 16}" y="2" width="32" height="12" rx="2" fill="${pal.accent}" />
           <text x="${losX}" y="11" text-anchor="middle" fill="#fff" font-family="JetBrains Mono, monospace" font-size="8" font-weight="800">LOS</text>
+          <!-- Exact Current Ball-Snap Spot Between Hashes -->
+          <ellipse cx="${losX}" cy="${pctY(FC.clampToHashes(game.ballY != null ? game.ballY : 50, game.sport)).toFixed(1)}" rx="6" ry="3.6" fill="#92400e" stroke="#fef3c7" stroke-width="1.4" />
         `}
 
         ${playAnimLayer}
@@ -555,8 +562,13 @@ window.FantasyCast = window.FantasyCast || {};
       const H = 310;
       const padX = 54;
       const fw = W - padX * 2;
+      const fieldTop = 16;
+      const fieldH = H - 32;
       const ydX = (y) => padX + Math.max(0, Math.min(100, y)) * (fw / 100);
-      const pctY = (p) => 22 + (Math.max(6, Math.min(94, p)) / 100) * (H - 44);
+      const pctY = (p) => fieldTop + (Math.max(2, Math.min(98, p)) / 100) * fieldH;
+      const hBounds = FC.getHashBounds(player.sport);
+      const hTopY = pctY(hBounds.left);
+      const hBotY = pctY(hBounds.right);
 
       const filtered = events.filter((ev) => {
         if (filter === 'catches') return ev.outcome === 'catch' || ev.outcome === 'td';
@@ -573,13 +585,20 @@ window.FantasyCast = window.FantasyCast || {};
           grid += `<text x="${x}" y="${H - 4}" text-anchor="middle" fill="${pal.text}" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="600">${y <= 50 ? y : 100 - y}</text>`;
         }
       }
-      // Subtle lateral zone guide lines (Left / Middle / Right)
+      // Regulation NFL / NCAA hash lines across the route map
+      for (let y = 2; y < 100; y += 2) {
+        if (y % 10 === 0) continue;
+        const x = ydX(y);
+        grid += `<line x1="${x}" y1="${(hTopY - 2).toFixed(1)}" x2="${x}" y2="${(hTopY + 2).toFixed(1)}" stroke="${pal.line}" stroke-width="1" opacity="0.55" />`;
+        grid += `<line x1="${x}" y1="${(hBotY - 2).toFixed(1)}" x2="${x}" y2="${(hBotY + 2).toFixed(1)}" stroke="${pal.line}" stroke-width="1" opacity="0.55" />`;
+      }
+      // Subtle lateral zone guide lines aligned to the hashes (Left / Between Hashes / Right)
       grid += `
-        <line x1="${padX}" y1="${pctY(33)}" x2="${W - padX}" y2="${pctY(33)}" stroke="${pal.lineSub}" stroke-dasharray="4 6" />
-        <line x1="${padX}" y1="${pctY(67)}" x2="${W - padX}" y2="${pctY(67)}" stroke="${pal.lineSub}" stroke-dasharray="4 6" />
-        <text x="${padX + 6}" y="${pctY(17)}" fill="${pal.text}" opacity="0.55" font-family="JetBrains Mono, monospace" font-size="8.5" font-weight="700">LEFT</text>
-        <text x="${padX + 6}" y="${pctY(51)}" fill="${pal.text}" opacity="0.55" font-family="JetBrains Mono, monospace" font-size="8.5" font-weight="700">MID</text>
-        <text x="${padX + 6}" y="${pctY(85)}" fill="${pal.text}" opacity="0.55" font-family="JetBrains Mono, monospace" font-size="8.5" font-weight="700">RIGHT</text>
+        <line x1="${padX}" y1="${hTopY.toFixed(1)}" x2="${W - padX}" y2="${hTopY.toFixed(1)}" stroke="${pal.lineSub}" stroke-dasharray="3 5" />
+        <line x1="${padX}" y1="${hBotY.toFixed(1)}" x2="${W - padX}" y2="${hBotY.toFixed(1)}" stroke="${pal.lineSub}" stroke-dasharray="3 5" />
+        <text x="${padX + 6}" y="${pctY(17).toFixed(1)}" fill="${pal.text}" opacity="0.55" font-family="JetBrains Mono, monospace" font-size="8.5" font-weight="700">LEFT</text>
+        <text x="${padX + 6}" y="${pctY(51).toFixed(1)}" fill="${pal.text}" opacity="0.55" font-family="JetBrains Mono, monospace" font-size="8.5" font-weight="700">MID</text>
+        <text x="${padX + 6}" y="${pctY(85).toFixed(1)}" fill="${pal.text}" opacity="0.55" font-family="JetBrains Mono, monospace" font-size="8.5" font-weight="700">RIGHT</text>
       `;
 
       const mUid = ('pvis-' + player.id).replace(/[^a-zA-Z0-9_-]/g, '');
@@ -592,7 +611,8 @@ window.FantasyCast = window.FantasyCast || {};
         const xEnd = ydX(ev.endYard);
         const yCatch = pctY(ev.catchY);
         const yEnd = pctY(ev.endY);
-        const yLos = pctY(50);
+        // Accurate LOS snap position between the regulation hashes!
+        const yLos = pctY(FC.clampToHashes(ev.losY != null ? ev.losY : 50, player.sport));
 
         if (ev.outcome === 'drop' || ev.outcome === 'incomplete') {
           const col = ev.outcome === 'drop' ? pal.loss : '#94a3b8';
