@@ -230,25 +230,29 @@ window.FantasyCast = window.FantasyCast || {};
       const isMiss = lower.includes('misses') || lower.includes('missed') || lower.includes('block');
       const isSteal = lower.includes('steal') || lower.includes('turnover');
       const isDunk = lower.includes('dunk') || lower.includes('alley oop');
-      const isNonShot = isTimeout || isFoul || isReb || isSub;
+      const isEndPeriod = lower.includes('end of') || lower.includes('end game');
+      const isFreeThrow = lower.includes('free throw');
+      const isNonShot = isTimeout || isFoul || isReb || isSub || isEndPeriod || isFreeThrow;
       const madeScore = !!raw.scoringPlay || (typeof raw.scoreValue === 'number' && raw.scoreValue > 0);
-      const pts = (!madeScore || isMiss || isSteal || isNonShot)
+      const pts = (!madeScore || isMiss || isSteal || (isNonShot && !isFreeThrow))
         ? 0
-        : (typeof raw.scoreValue === 'number' && raw.scoreValue > 0 ? raw.scoreValue : (isThree ? 3 : lower.includes('free throw') ? 1 : 2));
+        : (typeof raw.scoreValue === 'number' && raw.scoreValue > 0 ? raw.scoreValue : (isThree ? 3 : isFreeThrow ? 1 : 2));
 
       // Exact verified ESPN basketball coordinate mapping:
       // coord.x = 0..50 ft across width (25 = hoop center), coord.y = ft outward from hoop center (negative = behind hoop toward baseline)
       const coord = raw.coordinate || {};
-      const hasRealCoord = typeof coord.x === 'number' && typeof coord.y === 'number' && coord.x >= 0 && coord.x <= 50 && coord.y >= -6 && coord.y <= 47;
+      const hasRealCoord = !isNonShot && !!raw.shootingPlay && typeof coord.x === 'number' && typeof coord.y === 'number' && coord.x >= 0 && coord.x <= 50 && coord.y >= -6 && coord.y <= 47;
       const xFt = hasRealCoord ? coord.x : null;
       const yFt = hasRealCoord ? +(coord.y + 5.25).toFixed(2) : null;
-      const fullX = hasRealCoord ? (isAway ? Math.round(94 - (yFt / 47) * 44) : Math.round(6 + (yFt / 47) * 44)) : (isAway ? 78 : 22);
-      const fullY = hasRealCoord ? Math.round((xFt / 50) * 100) : 50;
+      const fullX = hasRealCoord ? (isAway ? Math.round(94 - (yFt / 47) * 44) : Math.round(6 + (yFt / 47) * 44)) : null;
+      const fullY = hasRealCoord ? Math.round((xFt / 50) * 100) : null;
 
-      const headline = isTimeout ? 'TIMEOUT'
+      const headline = isEndPeriod ? 'END OF PERIOD'
+        : isTimeout ? 'TIMEOUT'
         : isFoul ? 'FOUL'
         : isReb ? 'REBOUND'
         : isSub ? 'SUBSTITUTION'
+        : isFreeThrow ? (pts > 0 ? 'FREE THROW • +1' : 'MISSED FT')
         : isSteal ? 'TURNOVER / STEAL'
         : isMiss ? 'MISSED SHOT'
         : pts === 3 ? '3PT MADE • +3'
@@ -259,8 +263,8 @@ window.FantasyCast = window.FantasyCast || {};
       return {
         id: 'espn-play-' + (raw.id || seed),
         sport,
-        kind: isSteal || isNonShot ? 'steal' : isDunk ? 'dunk' : isThree ? '3pt' : 'drive',
-        result: isSteal ? 'turnover' : (isMiss || pts === 0) ? 'miss' : 'made',
+        kind: isNonShot ? 'event' : isSteal ? 'steal' : isDunk ? 'dunk' : isThree ? '3pt' : 'drive',
+        result: isNonShot ? 'event' : isSteal ? 'turnover' : (isMiss || pts === 0) ? 'miss' : 'made',
         teamSide, teamAbbr, clock: clockStr,
         fromX: fullX, fromY: fullY, xFt, yFt, hasRealCoord,
         assistX: null, assistY: null,
@@ -702,9 +706,15 @@ window.FantasyCast = window.FantasyCast || {};
         game.ballOn = mapped[0].toYard;
       }
       if (baseSport === 'basketball') {
-        game.shots = mapped.filter((p) => p.kind !== 'steal').slice(0, 16).map((p) => ({
-          x: p.fromX, y: p.fromY, made: p.result === 'made', teamSide: p.teamSide, pts: p.pts || 2,
-        }));
+        if (game.status === 'LIVE') {
+          // Live games only: plot strictly verified real field-goal attempts
+          game.shots = mapped.filter((p) => p.hasRealCoord && p.kind !== 'event' && p.kind !== 'steal').slice(0, 14).map((p) => ({
+            x: p.fromX, y: p.fromY, made: p.result === 'made', teamSide: p.teamSide, pts: p.pts || 2,
+          }));
+        } else {
+          // Clean court on FINAL / PRE games until user clicks a play or player
+          game.shots = [];
+        }
       }
     }
 
