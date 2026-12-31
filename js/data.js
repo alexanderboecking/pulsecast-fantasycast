@@ -20,6 +20,12 @@ window.FantasyCast = window.FantasyCast || {};
     STANDARD: { id: 'STANDARD', label: 'Standard', recPts: 0.0 },
   };
 
+  FC.THEMES = {
+    broadcast: { id: 'broadcast', name: 'Broadcast Dark', short: 'Broadcast', desc: 'ESPN obsidian studio & stadium glow', metaColor: '#080b10' },
+    editorial: { id: 'editorial', name: 'Streamlined Light', short: 'Streamlined', desc: 'Crisp white canvas, straight gray lines', metaColor: '#ffffff' },
+    twilight: { id: 'twilight', name: 'Twilight Slate', short: 'Twilight', desc: 'Mid-tone steel slate & sharp cyan accents', metaColor: '#1a2332' },
+  };
+
   // Customizable Player Stat Columns per Sport
   FC.PLAYER_STAT_SCHEMAS = {
     NFL: [
@@ -626,6 +632,7 @@ window.FantasyCast = window.FantasyCast || {};
       watchedTeamAbbrs: ['BUF', 'KC', 'BOS', 'LAD', 'EDM'],
       activeSports: ['NFL', 'NBA', 'MLB', 'NHL'],
       scoringFormat: 'PPR',
+      theme: 'broadcast',
       playerColumns: playerCols,
       teamMetrics: teamMetrics,
       alertsEnabled: true,
