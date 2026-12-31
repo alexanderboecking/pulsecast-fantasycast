@@ -204,13 +204,13 @@ button {
 }
 .scorebug-strip::-webkit-scrollbar { display: none; }
 
-@media (max-width: 1180px) {
+@media (max-width: 1680px) {
   .scorebug-strip {
     order: 4;
     flex: 1 0 100%;
     width: 100%;
     padding-top: 6px;
-    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    border-top: 1px solid var(--border-subtle);
   }
   .header-actions {
     margin-left: auto;
@@ -2883,5 +2883,132 @@ html[data-theme="editorial"] .play-callout-banner.type-analytic {
 
 html[data-theme="editorial"] .spotlight-hero {
   background: #f8fafc !important;
+  color: #0f172a;
+}
+
+
+/* ==========================================================================
+   DECLUTTERED STAGE PLAYER PILLS, SYNC META & REBUILT WIN PROBABILITY CHART
+   ========================================================================== */
+
+.last-sync-meta {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.player-stage-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  overflow-x: auto;
+  background: var(--bg-surface-2);
+  border-bottom: 1px solid var(--border-subtle);
+  scrollbar-width: none;
+}
+.player-stage-strip::-webkit-scrollbar { display: none; }
+
+.stage-strip-divider {
+  width: 1px;
+  height: 18px;
+  background: var(--border-subtle);
+  flex-shrink: 0;
+  margin: 0 2px;
+}
+
+.stage-player-pill {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 99px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  transition: all 0.14s ease;
+}
+
+.stage-player-pill:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.stage-player-pill.is-starred {
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.stage-player-pill.active {
+  background: var(--accent-brand);
+  border-color: var(--accent-brand);
+  color: #ffffff;
+}
+
+.pill-star {
+  color: var(--accent-gold);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.stage-player-pill.active .pill-star {
+  color: #fef08a;
+}
+
+.pill-pos {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  opacity: 0.7;
+}
+
+.watch-chart-btn {
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-brand);
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  transition: all 0.14s ease;
+}
+
+.watch-chart-btn:hover,
+.watch-chart-btn.active {
+  background: var(--accent-brand);
+  border-color: var(--accent-brand);
+  color: #ffffff;
+}
+
+.wp-team-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-primary);
+}
+
+.wp-meter-bar {
+  display: flex;
+  height: 6px;
+  border-radius: 99px;
+  overflow: hidden;
+  gap: 2px;
+  margin-bottom: 8px;
+  background: rgba(148, 163, 184, 0.15);
+}
+
+.wp-meter-seg {
+  height: 100%;
+  transition: width 0.4s ease;
+}
+
+html[data-theme="editorial"] .spotlight-hero {
+  background: #f8fafc !important;
+  color: #0f172a;
+}
+
+html[data-theme="editorial"] .toast-card {
   color: #0f172a;
 }
