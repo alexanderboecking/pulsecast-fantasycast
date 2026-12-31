@@ -313,8 +313,7 @@ button {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--accent-gold);
-  box-shadow: 0 0 6px var(--accent-gold);
+  background: var(--accent-brand);
 }
 
 .scorebug-score {
@@ -681,12 +680,55 @@ button {
 }
 
 .team-badge.has-poss::after {
-  content: '';
-  position: absolute;
-  inset: -3px;
-  border-radius: 12px;
-  border: 2px solid var(--accent-gold);
-  box-shadow: 0 0 12px rgba(245, 158, 11, 0.55);
+  display: none;
+}
+
+.poss-score-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+}
+
+.team-side.home .poss-score-wrap {
+  margin-left: 0;
+  margin-right: auto;
+  flex-direction: row-reverse;
+}
+
+.poss-caret {
+  width: 0;
+  height: 0;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-right: 7px solid var(--accent-brand);
+  flex-shrink: 0;
+}
+
+.team-side.home .poss-caret {
+  border-right: none;
+  border-left: 7px solid var(--accent-brand);
+}
+
+.poss-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--accent-brand);
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+html[data-theme="editorial"] .poss-tag {
+  background: #e0f2fe;
+  color: #0369a1;
 }
 
 .team-meta {
