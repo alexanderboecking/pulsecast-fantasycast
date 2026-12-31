@@ -163,23 +163,90 @@ button {
 .sport-filter-pills {
   display: flex;
   align-items: center;
-  gap: 4px;
+  flex-wrap: wrap;
+  gap: 8px;
   flex-shrink: 0;
 }
 
-.sport-pill {
-  padding: 5px 10px;
-  border-radius: 99px;
+.level-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+}
+
+.level-btn {
+  padding: 4px 10px;
+  border-radius: 4px;
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  transition: all 0.14s ease;
+}
+
+.level-btn:hover {
+  color: var(--text-primary);
+}
+
+.level-btn.active {
+  background: var(--bg-surface-3);
+  color: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+}
+
+.filter-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--border-strong);
+  flex-shrink: 0;
+}
+
+.league-filter-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.league-group-tag {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: var(--text-muted);
+  padding: 0 4px 0 6px;
+  user-select: none;
+}
+
+.league-group-tag.is-college {
+  color: var(--accent-gold);
+  opacity: 0.85;
+}
+
+.league-sub-divider {
+  width: 1px;
+  height: 14px;
+  background: var(--border-subtle);
+  margin: 0 2px;
+}
+
+.sport-pill {
+  padding: 4px 9px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
   color: var(--text-secondary);
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid transparent;
-  transition: all 0.16s ease;
+  transition: all 0.15s ease;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 
 .sport-pill:hover {
@@ -190,7 +257,24 @@ button {
 .sport-pill.active {
   color: #fff;
   background: rgba(56, 189, 248, 0.18);
-  border-color: rgba(56, 189, 248, 0.45);
+  border-color: rgba(56, 189, 248, 0.5);
+}
+
+.sport-pill.is-college.active {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(245, 158, 11, 0.5);
+  color: #fef3c7;
+}
+
+.sport-pill.is-empty {
+  opacity: 0.45;
+}
+
+.scorebug-empty {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  padding: 6px 8px;
+  font-style: italic;
 }
 
 .scorebug-strip {
@@ -2203,24 +2287,36 @@ html[data-theme="editorial"] .control-ribbon {
 
 html[data-theme="editorial"] .view-mode-tabs,
 html[data-theme="editorial"] .speed-selector,
-html[data-theme="editorial"] .source-switch {
+html[data-theme="editorial"] .source-switch,
+html[data-theme="editorial"] .level-switch {
   background: #f1f5f9;
   border-color: #cbd5e1;
 }
 
 html[data-theme="editorial"] .view-tab:hover,
 html[data-theme="editorial"] .sport-pill:hover,
-html[data-theme="editorial"] .seg-btn:hover {
+html[data-theme="editorial"] .seg-btn:hover,
+html[data-theme="editorial"] .level-btn:hover {
   color: #0f172a;
   background: #e2e8f0;
 }
 
 html[data-theme="editorial"] .view-tab.active,
 html[data-theme="editorial"] .source-btn.active,
-html[data-theme="editorial"] .speed-btn.active {
+html[data-theme="editorial"] .speed-btn.active,
+html[data-theme="editorial"] .level-btn.active {
   background: #ffffff;
   color: #0f172a;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
+}
+
+html[data-theme="editorial"] .filter-divider {
+  background: #cbd5e1;
+}
+
+html[data-theme="editorial"] .league-group-tag.is-college {
+  color: #b45309;
+  opacity: 1;
 }
 
 html[data-theme="editorial"] .sport-pill {
@@ -2232,6 +2328,12 @@ html[data-theme="editorial"] .sport-pill {
 html[data-theme="editorial"] .sport-pill.active {
   background: #0f172a;
   border-color: #0f172a;
+  color: #ffffff;
+}
+
+html[data-theme="editorial"] .sport-pill.is-college.active {
+  background: #b45309;
+  border-color: #b45309;
   color: #ffffff;
 }
 
