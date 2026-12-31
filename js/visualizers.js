@@ -125,57 +125,71 @@ window.FantasyCast = window.FantasyCast || {};
       const isLoss = play.yards < 0 || play.result === 'sack' || play.result === 'interception';
       const strokeColor = play.result === 'touchdown' ? pal.warn : isLoss ? pal.loss : play.result === 'incomplete' ? '#94a3b8' : pal.accent;
 
-      if ((play.kind === 'pass' || play.kind === 'rush' || play.kind === 'sack') && play.result !== 'incomplete' && Math.abs(x2 - x1) > 2) {
+      // Subtle split Air vs YAC yardage zone shading
+      if (play.kind === 'pass' && play.result !== 'incomplete' && play.result !== 'interception') {
+        if (Math.abs(xCatch - x1) > 2) {
+          playAnimLayer += `<rect class="play-zone-expand" x="${Math.min(x1, xCatch)}" y="14" width="${Math.abs(xCatch - x1)}" height="${H - 28}" fill="${hexToRgba(pal.accent, 0.09)}" />`;
+        }
+        if (Math.abs(x2 - xCatch) > 2) {
+          const yacFill = play.result === 'touchdown' ? hexToRgba(pal.warn, 0.16) : hexToRgba(pal.gain, 0.14);
+          playAnimLayer += `<rect class="play-zone-expand" x="${Math.min(xCatch, x2)}" y="14" width="${Math.abs(x2 - xCatch)}" height="${H - 28}" fill="${yacFill}" />`;
+        }
+      } else if ((play.kind === 'rush' || play.kind === 'sack') && Math.abs(x2 - x1) > 2) {
         const rectX = Math.min(x1, x2);
         const rectW = Math.abs(x2 - x1);
-        const zoneColor = play.result === 'touchdown' ? hexToRgba(pal.warn, 0.14) : isLoss ? hexToRgba(pal.loss, 0.14) : hexToRgba(playTeam.color, 0.16);
+        const zoneColor = play.result === 'touchdown' ? hexToRgba(pal.warn, 0.15) : isLoss ? hexToRgba(pal.loss, 0.14) : hexToRgba(playTeam.color, 0.15);
         playAnimLayer += `<rect class="play-zone-expand" x="${rectX}" y="14" width="${rectW}" height="${H - 28}" fill="${zoneColor}" />`;
       }
 
       if (play.kind === 'pass' || play.kind === 'interception') {
-        const midX = (x1 + xCatch) / 2;
-        const arcLift = Math.min(44, 14 + Math.abs(xCatch - x1) * 0.11);
-        const ctrlY = Math.max(24, Math.min(y1, y2) - arcLift);
-        const dAir = `M ${x1} ${y1} Q ${midX} ${ctrlY} ${xCatch} ${y2}`;
         const hasYac = play.result !== 'incomplete' && play.result !== 'interception' && Math.abs(x2 - xCatch) > 4;
+        const yacCol = play.result === 'touchdown' ? pal.warn : pal.gain;
+        const yacMarker = play.result === 'touchdown' ? `url(#arr-warn-${uid})` : `url(#arr-gain-${uid})`;
 
+        // Top-Down Next Gen Stats: flat straight dashed air-pass line (no rainbow arc!)
         playAnimLayer += `
-          <circle cx="${x1}" cy="${y1}" r="5" fill="${playTeam.color}" stroke="#fff" stroke-width="1.6" />
-          <path d="${dAir}" fill="none" stroke="${strokeColor}" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="6 4" class="play-path-draw" />
+          <circle cx="${x1}" cy="${y1}" r="4" fill="${playTeam.color}" stroke="#fff" stroke-width="1.4" />
+          <line x1="${x1}" y1="${y1}" x2="${xCatch}" y2="${y2}" stroke="${strokeColor}" stroke-width="2" stroke-linecap="round" stroke-dasharray="5 4" class="play-path-draw" />
         `;
 
         if (play.result === 'incomplete') {
           playAnimLayer += `
             <g transform="translate(${xCatch}, ${y2})">
-              <circle r="9.5" fill="${hexToRgba(pal.loss, 0.14)}" stroke="${pal.loss}" stroke-width="1.6" />
-              <line x1="-4" y1="-4" x2="4" y2="4" stroke="${pal.loss}" stroke-width="2.1" stroke-linecap="round" />
-              <line x1="4" y1="-4" x2="-4" y2="4" stroke="${pal.loss}" stroke-width="2.1" stroke-linecap="round" />
+              <line x1="-5" y1="-5" x2="5" y2="5" stroke="${pal.loss}" stroke-width="2.4" stroke-linecap="round" />
+              <line x1="5" y1="-5" x2="-5" y2="5" stroke="${pal.loss}" stroke-width="2.4" stroke-linecap="round" />
             </g>
           `;
         } else if (play.result === 'interception') {
           const retX = ydX(play.retYard || play.toYard);
-          const retPath = `M ${xCatch} ${y2} Q ${(xCatch + retX) / 2} ${(y2 + y3) / 2 - 18} ${retX} ${y3}`;
+          const retCtrlX = (xCatch + retX) / 2;
+          const retCtrlY = (y2 + y3) / 2 + (y3 >= y2 ? 14 : -14);
           playAnimLayer += `
-            <circle cx="${xCatch}" cy="${y2}" r="6.5" fill="${pal.loss}" stroke="#fff" stroke-width="1.6" />
-            <path d="${retPath}" fill="none" stroke="${pal.loss}" stroke-width="2.4" stroke-dasharray="5 4" class="play-path-draw" />
+            <circle cx="${xCatch}" cy="${y2}" r="5.5" fill="${pal.turfA}" stroke="${pal.loss}" stroke-width="2.4" />
+            <path d="M ${xCatch} ${y2} Q ${retCtrlX} ${retCtrlY} ${retX} ${y3}" fill="none" stroke="${pal.loss}" stroke-width="2.6" stroke-linecap="round" marker-end="url(#arr-loss-${uid})" class="play-path-draw" />
           `;
         } else {
-          playAnimLayer += `<circle cx="${xCatch}" cy="${y2}" r="5.5" fill="${strokeColor}" stroke="#fff" stroke-width="1.8" />`;
+          // Smooth curved YAC arrow flowing cleanly out of the open Catch Ring (○)
           if (hasYac) {
+            const cpx = xCatch + (x2 - xCatch) * 0.45;
+            const cpy = y2 + (y3 - y2) * 0.85 + (y3 === y2 ? (y2 > H / 2 ? -10 : 10) : 0);
             playAnimLayer += `
-              <line x1="${xCatch}" y1="${y2}" x2="${x2}" y2="${y3}" stroke="${pal.gain}" stroke-width="2.8" stroke-linecap="round" class="play-path-draw" />
-              <rect x="${x2 - 4.5}" y="${y3 - 4.5}" width="9" height="9" rx="1.5" fill="${play.result === 'touchdown' ? pal.warn : pal.gain}" stroke="#fff" stroke-width="1.4" />
+              <path d="M ${xCatch} ${y2} Q ${cpx} ${cpy} ${x2} ${y3}" fill="none" stroke="${yacCol}" stroke-width="3" stroke-linecap="round" marker-end="${yacMarker}" class="play-path-draw" />
             `;
+          }
+          // Crisp open Catch Ring (○) on top so path transitions seamlessly
+          playAnimLayer += `<circle cx="${xCatch}" cy="${y2}" r="5.5" fill="${pal.turfA}" stroke="${strokeColor}" stroke-width="2.4" />`;
+          if (!hasYac && play.result === 'touchdown') {
+            playAnimLayer += `<circle cx="${xCatch}" cy="${y2}" r="2.5" fill="${pal.warn}" />`;
           }
         }
       } else if (play.kind === 'rush') {
         const c1x = x1 + (x2 - x1) * 0.35;
         const c2x = x1 + (x2 - x1) * 0.72;
         const dRush = `M ${x1} ${y1} C ${c1x} ${y2}, ${c2x} ${y2}, ${x2} ${y3}`;
+        const rushMarker = play.result === 'touchdown' ? `url(#arr-warn-${uid})` : isLoss ? `url(#arr-loss-${uid})` : `url(#arr-accent-${uid})`;
         playAnimLayer += `
-          <circle cx="${x1}" cy="${y1}" r="5" fill="${playTeam.color}" stroke="#fff" stroke-width="1.6" />
-          <path d="${dRush}" fill="none" stroke="${strokeColor}" stroke-width="2.5" stroke-linecap="round" class="play-path-draw" />
-          <rect x="${x2 - 4.5}" y="${y3 - 4.5}" width="9" height="9" rx="1.5" fill="${strokeColor}" stroke="#fff" stroke-width="1.4" />
+          <circle cx="${x1}" cy="${y1}" r="4.5" fill="${playTeam.color}" stroke="#fff" stroke-width="1.4" />
+          <path d="${dRush}" fill="none" stroke="${strokeColor}" stroke-width="2.8" stroke-linecap="round" marker-end="${rushMarker}" class="play-path-draw" />
         `;
       } else if (play.kind === 'sack') {
         playAnimLayer += `
@@ -218,6 +232,20 @@ window.FantasyCast = window.FantasyCast || {};
 
     return `
       <svg xmlns="http://www.w3.org/2000/svg" class="arena-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(game.away.abbr)} at ${esc(game.home.abbr)} field">
+        <defs>
+          <marker id="arr-gain-${uid}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+            <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="${pal.gain}" />
+          </marker>
+          <marker id="arr-warn-${uid}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+            <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="${pal.warn}" />
+          </marker>
+          <marker id="arr-accent-${uid}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+            <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="${pal.accent}" />
+          </marker>
+          <marker id="arr-loss-${uid}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+            <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="${pal.loss}" />
+          </marker>
+        </defs>
         <rect x="0" y="0" width="${W}" height="${H}" fill="${pal.bg}" />
         ${turfBands}
         <rect x="0" y="0" width="${padX}" height="${H}" fill="${hexToRgba(awayColor, pal.endzoneAlpha)}" />
@@ -548,6 +576,7 @@ window.FantasyCast = window.FantasyCast || {};
         <text x="${padX + 6}" y="${pctY(85)}" fill="${pal.text}" opacity="0.55" font-family="JetBrains Mono, monospace" font-size="8.5" font-weight="700">RIGHT</text>
       `;
 
+      const mUid = ('pvis-' + player.id).replace(/[^a-zA-Z0-9_-]/g, '');
       let vectors = '';
       filtered.forEach((ev) => {
         const isSel = selectedId && selectedId === ev.id;
@@ -563,34 +592,34 @@ window.FantasyCast = window.FantasyCast || {};
           const col = ev.outcome === 'drop' ? pal.loss : '#94a3b8';
           vectors += `
             <g class="vis-ev-node" data-select-vis-event="${esc(ev.id)}" opacity="${dim}" style="cursor:pointer;">
-              <line x1="${xLos}" y1="${yLos}" x2="${xCatch}" y2="${yCatch}" stroke="${col}" stroke-width="${isSel ? 2.4 : 1.4}" stroke-dasharray="4 4" opacity="0.7" />
-              <circle cx="${xCatch}" cy="${yCatch}" r="${isSel ? 11 : 8}" fill="${hexToRgba(col, 0.14)}" stroke="${col}" stroke-width="1.6" />
-              <line x1="${xCatch - 4.5}" y1="${yCatch - 4.5}" x2="${xCatch + 4.5}" y2="${yCatch + 4.5}" stroke="${col}" stroke-width="2.2" stroke-linecap="round" />
-              <line x1="${xCatch + 4.5}" y1="${yCatch - 4.5}" x2="${xCatch - 4.5}" y2="${yCatch + 4.5}" stroke="${col}" stroke-width="2.2" stroke-linecap="round" />
+              <line x1="${xLos}" y1="${yLos}" x2="${xCatch}" y2="${yCatch}" stroke="${col}" stroke-width="${isSel ? 2.2 : 1.4}" stroke-dasharray="4 4" opacity="0.65" />
+              <line x1="${xCatch - 5}" y1="${yCatch - 5}" x2="${xCatch + 5}" y2="${yCatch + 5}" stroke="${col}" stroke-width="${isSel ? 3 : 2.3}" stroke-linecap="round" />
+              <line x1="${xCatch + 5}" y1="${yCatch - 5}" x2="${xCatch - 5}" y2="${yCatch + 5}" stroke="${col}" stroke-width="${isSel ? 3 : 2.3}" stroke-linecap="round" />
             </g>
           `;
         } else if (ev.outcome === 'rush') {
+          const cpx = xLos + (xEnd - xLos) * 0.45;
+          const cpy = yEnd;
           vectors += `
             <g class="vis-ev-node" data-select-vis-event="${esc(ev.id)}" opacity="${dim}" style="cursor:pointer;">
-              <circle cx="${xLos}" cy="${yLos}" r="3.5" fill="${pal.accent}" />
-              <line x1="${xLos}" y1="${yLos}" x2="${xEnd}" y2="${yEnd}" stroke="${pal.accent}" stroke-width="${isSel ? 3.2 : 2.2}" stroke-linecap="round" />
-              <rect x="${xEnd - 4.5}" y="${yEnd - 4.5}" width="9" height="9" rx="1.5" fill="${pal.accent}" stroke="#fff" stroke-width="1.2" />
+              <circle cx="${xLos}" cy="${yLos}" r="3" fill="${pal.accent}" />
+              <path d="M ${xLos} ${yLos} Q ${cpx} ${cpy} ${xEnd} ${yEnd}" fill="none" stroke="${pal.accent}" stroke-width="${isSel ? 3.2 : 2.3}" stroke-linecap="round" marker-end="url(#parr-acc-${mUid})" />
             </g>
           `;
         } else {
           const isTd = ev.outcome === 'td';
           const airCol = pal.accent;
           const yacCol = isTd ? pal.warn : pal.gain;
+          const hasYac = Math.abs(xEnd - xCatch) > 3 || Math.abs(yEnd - yCatch) > 3;
+          const cpx = xCatch + (xEnd - xCatch) * 0.45;
+          const cpy = yCatch + (yEnd - yCatch) * 0.85 + (yEnd === yCatch ? (yCatch > H / 2 ? -8 : 8) : 0);
           vectors += `
             <g class="vis-ev-node" data-select-vis-event="${esc(ev.id)}" opacity="${dim}" style="cursor:pointer;">
-              <circle cx="${xLos}" cy="${yLos}" r="3" fill="${airCol}" opacity="0.7" />
-              <line x1="${xLos}" y1="${yLos}" x2="${xCatch}" y2="${yCatch}" stroke="${airCol}" stroke-width="${isSel ? 2.4 : 1.5}" stroke-dasharray="5 4" />
-              <circle cx="${xCatch}" cy="${yCatch}" r="${isSel ? 6.5 : 5}" fill="${airCol}" stroke="#fff" stroke-width="1.6" />
-              <line x1="${xCatch}" y1="${yCatch}" x2="${xEnd}" y2="${yEnd}" stroke="${yacCol}" stroke-width="${isSel ? 3.6 : 2.5}" stroke-linecap="round" />
-              ${isTd
-                ? `<circle cx="${xEnd}" cy="${yEnd}" r="7" fill="${pal.warn}" stroke="#fff" stroke-width="1.6" />`
-                : `<rect x="${xEnd - 4.5}" y="${yEnd - 4.5}" width="9" height="9" rx="1.5" fill="${yacCol}" stroke="#fff" stroke-width="1.4" />`
-              }
+              <circle cx="${xLos}" cy="${yLos}" r="2.8" fill="${airCol}" opacity="0.65" />
+              <line x1="${xLos}" y1="${yLos}" x2="${xCatch}" y2="${yCatch}" stroke="${airCol}" stroke-width="${isSel ? 2.2 : 1.5}" stroke-dasharray="5 4" />
+              ${hasYac ? `<path d="M ${xCatch} ${yCatch} Q ${cpx} ${cpy} ${xEnd} ${yEnd}" fill="none" stroke="${yacCol}" stroke-width="${isSel ? 3.6 : 2.6}" stroke-linecap="round" marker-end="url(#${isTd ? 'parr-warn' : 'parr-gain'}-${mUid})" />` : ''}
+              <circle cx="${xCatch}" cy="${yCatch}" r="${isSel ? 6 : 4.8}" fill="${pal.turfA}" stroke="${airCol}" stroke-width="2.2" />
+              ${isTd && !hasYac ? `<circle cx="${xCatch}" cy="${yCatch}" r="2.4" fill="${pal.warn}" />` : ''}
             </g>
           `;
         }
@@ -655,6 +684,17 @@ window.FantasyCast = window.FantasyCast || {};
           </div>
 
           <svg xmlns="http://www.w3.org/2000/svg" class="arena-svg" viewBox="0 0 ${W} ${H}" style="border-radius:6px; border:1px solid var(--border-subtle);">
+            <defs>
+              <marker id="parr-gain-${mUid}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="${pal.gain}" />
+              </marker>
+              <marker id="parr-warn-${mUid}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="${pal.warn}" />
+              </marker>
+              <marker id="parr-acc-${mUid}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="${pal.accent}" />
+              </marker>
+            </defs>
             <rect x="0" y="0" width="${W}" height="${H}" fill="${pal.turfA}" />
             <rect x="0" y="0" width="${padX}" height="${H}" fill="${pal.light ? '#e2e8f0' : 'rgba(255,255,255,0.04)'}" />
             <rect x="${W - padX}" y="0" width="${padX}" height="${H}" fill="${hexToRgba(pal.warn, 0.16)}" />
@@ -701,11 +741,10 @@ window.FantasyCast = window.FantasyCast || {};
           </div>
 
           <div class="vis-legend">
-            <span><i class="leg-dot" style="background:${pal.accent}"></i>Catch Spot</span>
-            <span><i class="leg-line" style="background:${pal.gain}"></i>YAC Run</span>
-            <span><i class="leg-sq" style="background:${pal.gain}"></i>Down / Tackled</span>
+            <span><i class="leg-o" style="border-color:${pal.accent}"></i>Catch Spot (○)</span>
+            <span><i class="leg-line" style="background:${pal.gain}"></i>YAC Arrow (▸)</span>
+            <span><i class="leg-line" style="background:${pal.warn}"></i>TD (▸)</span>
             <span><i class="leg-x" style="color:${pal.loss}">✕</i>Drop / Inc</span>
-            <span><i class="leg-dot" style="background:${pal.warn}"></i>TD</span>
             <span style="margin-left:auto; opacity:0.75;">${esc(srcNote)}</span>
           </div>
 
