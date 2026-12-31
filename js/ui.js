@@ -890,6 +890,16 @@ window.FantasyCast = window.FantasyCast || {};
       `;
     } else {
       bodyHtml = `
+        <div class="section-label">Interface Style (UI Theme)</div>
+        <div class="chip-grid" style="margin-bottom:20px;">
+          ${Object.values(FC.THEMES).map((th) => `
+            <button class="toggle-chip ${state.prefs.theme === th.id ? 'selected' : ''}" data-set-theme="${th.id}">
+              <span>${esc(th.name)}</span>
+              <span style="opacity:0.7; font-size:11px;">(${esc(th.short)})</span>
+            </button>
+          `).join('')}
+        </div>
+
         <div class="section-label">NFL Fantasy Scoring Format</div>
         <div class="chip-grid" style="margin-bottom:20px;">
           ${Object.values(FC.SCORING_FORMATS).map((fmt) => `
@@ -940,13 +950,35 @@ window.FantasyCast = window.FantasyCast || {};
     `;
   };
 
+  function renderLiveBannerHtml(state) {
+    if (state.dataSource !== 'live') return '';
+    const syncedStr = state.lastSyncedAt ? `Synced ${state.lastSyncedAt}` : 'Connecting to ESPN...';
+    const liveCount = state.games.filter((g) => g.status === 'LIVE').length;
+    const statusMsg = state.liveError
+      ? `Could not reach ESPN live feed (${esc(state.liveError)}).`
+      : state.liveLoading
+        ? 'Fetching live multi-sport scoreboards & boxscores from ESPN...'
+        : `<strong>LIVE ESPN FEED</strong> • ${state.games.length} real matchups loaded (${liveCount} in progress) • ${esc(syncedStr)} — click any game or play to animate.`;
+
+    return `
+      <div class="live-feed-banner">
+        <span>${statusMsg}</span>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <button class="seg-btn active" data-refresh-live="1">↻ Refresh ESPN</button>
+          <button class="seg-btn" data-set-source="sim">Switch to Demo Sim</button>
+        </div>
+      </div>
+    `;
+  }
+
   // ==================== WORKSPACE ROUTER ====================
   FC.renderWorkspace = function (state) {
     const ws = document.getElementById('workspace');
-    if (state.view === 'cast') ws.innerHTML = renderCastView(state);
-    else if (state.view === 'multicast') ws.innerHTML = renderMultiCastView(state);
-    else if (state.view === 'players') ws.innerHTML = renderPlayerBoardView(state);
-    else if (state.view === 'teams') ws.innerHTML = renderTeamsCenterView(state);
+    const banner = renderLiveBannerHtml(state);
+    if (state.view === 'cast') ws.innerHTML = banner + renderCastView(state);
+    else if (state.view === 'multicast') ws.innerHTML = banner + renderMultiCastView(state);
+    else if (state.view === 'players') ws.innerHTML = banner + renderPlayerBoardView(state);
+    else if (state.view === 'teams') ws.innerHTML = banner + renderTeamsCenterView(state);
   };
 
   FC.showToast = function (title, subtitle, delta, onClick) {
