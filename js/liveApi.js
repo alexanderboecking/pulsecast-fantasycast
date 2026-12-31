@@ -1,6 +1,7 @@
 /* ==========================================================================
-   PULSECAST — Live ESPN Public API Adapter (CORS-Enabled, Zero API Key)
-   Fetches real NFL, NBA, MLB, NHL scoreboards, boxscores, plays & win prob
+   PULSECAST — Live Public Sports Data Adapter (Pro + College)
+   Parses real scoreboards, boxscores, win probability, NBA/NCAAM shot coords
+   (in court feet), and NFL/NCAAF directional lateral lanes (left/mid/right).
    ========================================================================== */
 
 window.FantasyCast = window.FantasyCast || {};
@@ -27,20 +28,17 @@ window.FantasyCast = window.FantasyCast || {};
   function safeColor(hex, fallback) {
     if (!hex) return fallback;
     const clean = String(hex).replace('#', '').trim();
-    if (/^[0-9a-fA-F]{6}$/.test(clean)) return '#' + clean;
-    return fallback;
+    return /^[0-9a-fA-F]{6}$/.test(clean) ? '#' + clean : fallback;
   }
 
   function parseSplitFirst(val) {
     if (!val) return 0;
-    const parts = String(val).split(/[-/]/);
-    return safeNum(parts[0]);
+    return safeNum(String(val).split(/[-/]/)[0]);
   }
 
   function parseSplitSecond(val) {
     if (!val) return 0;
-    const parts = String(val).split(/[-/]/);
-    return safeNum(parts[1]);
+    return safeNum(String(val).split(/[-/]/)[1]);
   }
 
   function defaultTeamStats(sport) {
@@ -51,6 +49,21 @@ window.FantasyCast = window.FantasyCast || {};
     return { sog: 0, hits: 0, faceoffPct: 50, saves: 0, ppGoals: 0, blockedShots: 0 };
   }
 
+  // Parse lateral field direction from real play-by-play text (0=top/left sideline, 50=middle, 100=bottom/right sideline)
+  function parseFootballLateral(text, seed) {
+    const l = (text || '').toLowerCase();
+    const jitter = ((seed % 7) - 3);
+    if (l.includes('left end') || l.includes('left sideline')) return { y: 14 + jitter, label: 'left sideline' };
+    if (l.includes('deep left')) return { y: 20 + jitter, label: 'deep left' };
+    if (l.includes('short left') || l.includes('left tackle') || l.includes('left guard') || l.includes('to the left')) return { y: 26 + jitter, label: 'left' };
+    if (l.includes('right end') || l.includes('right sideline')) return { y: 86 + jitter, label: 'right sideline' };
+    if (l.includes('deep right')) return { y: 80 + jitter, label: 'deep right' };
+    if (l.includes('short right') || l.includes('right tackle') || l.includes('right guard') || l.includes('to the right')) return { y: 74 + jitter, label: 'right' };
+    if (l.includes('deep middle')) return { y: 50 + jitter, label: 'deep middle' };
+    if (l.includes('short middle') || l.includes('up the middle') || l.includes('middle')) return { y: 50 + jitter, label: 'middle' };
+    return { y: 36 + (seed % 28), label: 'unmarked' };
+  }
+
   function parseEspnScoreboardEvent(ev, sport) {
     const comp = (ev.competitions && ev.competitions[0]) || {};
     const competitors = comp.competitors || [];
@@ -59,7 +72,7 @@ window.FantasyCast = window.FantasyCast || {};
     if (!awayComp || !homeComp) return null;
 
     const statusObj = (comp.status && comp.status.type) || (ev.status && ev.status.type) || {};
-    const stateCode = statusObj.state || 'pre'; // 'pre' | 'in' | 'post'
+    const stateCode = statusObj.state || 'pre';
     const statusLabel = stateCode === 'in' ? 'LIVE' : stateCode === 'post' ? 'FINAL' : 'PRE';
     const shortClock = statusObj.shortDetail || statusObj.detail || (comp.status && comp.status.displayClock) || statusLabel;
 
@@ -67,13 +80,12 @@ window.FantasyCast = window.FantasyCast || {};
     const homeTeam = homeComp.team || {};
     const awayRec = (awayComp.records && awayComp.records[0] && awayComp.records[0].summary) || '';
     const homeRec = (homeComp.records && homeComp.records[0] && homeComp.records[0].summary) || '';
+    const awayRank = awayComp.curatedRank && awayComp.curatedRank.current && awayComp.curatedRank.current <= 25 ? `#${awayComp.curatedRank.current} ` : '';
+    const homeRank = homeComp.curatedRank && homeComp.curatedRank.current && homeComp.curatedRank.current <= 25 ? `#${homeComp.curatedRank.current} ` : '';
 
     const sit = comp.situation || {};
     const possTeamId = sit.possession || (sit.lastPlay && sit.lastPlay.team && sit.lastPlay.team.id);
     const possession = possTeamId && String(possTeamId) === String(awayTeam.id) ? 'away' : 'home';
-
-    const awayRank = awayComp.curatedRank && awayComp.curatedRank.current && awayComp.curatedRank.current <= 25 ? `#${awayComp.curatedRank.current} ` : '';
-    const homeRank = homeComp.curatedRank && homeComp.curatedRank.current && homeComp.curatedRank.current <= 25 ? `#${homeComp.curatedRank.current} ` : '';
 
     let ballOn = 50;
     if (FC.getBaseSport(sport) === 'football' && typeof sit.yardLine === 'number') {
@@ -81,9 +93,7 @@ window.FantasyCast = window.FantasyCast || {};
     }
     const down = sit.down || 1;
     const yardsToGo = sit.distance || 10;
-    const firstDownLine = possession === 'away'
-      ? Math.min(100, ballOn + yardsToGo)
-      : Math.max(0, ballOn - yardsToGo);
+    const firstDownLine = possession === 'away' ? Math.min(100, ballOn + yardsToGo) : Math.max(0, ballOn - yardsToGo);
 
     const game = {
       id: `espn-${sport.toLowerCase()}-${ev.id}`,
@@ -132,42 +142,21 @@ window.FantasyCast = window.FantasyCast || {};
       drivePlays: [],
       driveStart: ballOn,
       shots: [],
-      lastPitch: { x: 50, y: 50, speed: 94, type: 'Live Feed', call: statusLabel },
+      lastPitch: { x: 50, y: 50, speed: 94, type: 'Live', call: statusLabel },
       winProbHome: 50,
       winProbHistory: [50],
       lastPlay: sit.lastPlay && sit.lastPlay.text
         ? mapEspnPlay(sit.lastPlay, sport, awayTeam, homeTeam, shortClock, ballOn)
         : {
-            id: `espn-init-${ev.id}`,
-            sport,
-            kind: sport === 'NFL' ? 'pass' : sport === 'NBA' ? 'drive' : sport === 'MLB' ? 'single' : 'save',
-            result: 'complete',
-            teamSide: possession,
-            teamAbbr: possession === 'away' ? (awayTeam.abbreviation || 'AWY') : (homeTeam.abbreviation || 'HME'),
-            clock: shortClock,
-            yards: 0,
-            fromYard: ballOn,
-            toYard: ballOn,
-            qbY: 50,
-            targetY: 50,
-            yacY: 50,
-            fromX: 50,
-            fromY: 50,
-            rimX: 91,
-            rimY: 50,
-            landX: 50,
-            landY: 45,
-            goalX: 91,
-            goalY: 50,
-            headline: statusLabel === 'PRE' ? `UPCOMING • ${shortClock}` : `${statusLabel} • ESPN FEED`,
+            id: `espn-init-${ev.id}`, sport, kind: 'pass', result: 'complete',
+            teamSide: possession, teamAbbr: possession === 'away' ? (awayTeam.abbreviation || 'AWY') : (homeTeam.abbreviation || 'HME'),
+            clock: shortClock, yards: 0, fromYard: ballOn, toYard: ballOn, qbY: 50, targetY: 50, yacY: 50,
+            fromX: 50, fromY: 50, rimX: 91, rimY: 50, landX: 50, landY: 45, goalX: 91, goalY: 50,
+            headline: statusLabel === 'PRE' ? `UPCOMING • ${shortClock}` : `${statusLabel}`,
             description: statusLabel === 'PRE'
               ? `${awayTeam.displayName || 'Away'} at ${homeTeam.displayName || 'Home'} — ${shortClock}.`
-              : `Synced live from ESPN (${awayTeam.abbreviation} ${awayComp.score} - ${homeComp.score} ${homeTeam.abbreviation}).`,
-            primaryPlayerId: null,
-            secondaryPlayerId: null,
-            fptsAwarded: [],
-            isScore: false,
-            isBigPlay: false,
+              : `${awayTeam.abbreviation} ${awayComp.score} - ${homeComp.score} ${homeTeam.abbreviation} (${shortClock}).`,
+            primaryPlayerId: null, secondaryPlayerId: null, isScore: false, isBigPlay: false,
           },
       playLog: [],
       players: [],
@@ -188,8 +177,9 @@ window.FantasyCast = window.FantasyCast || {};
     const periodNum = (raw.period && raw.period.number) || '';
     const clockVal = (raw.clock && raw.clock.displayValue) || '';
     const clockStr = periodNum && clockVal ? `${FC.SPORTS[sport].periodLabel}${periodNum} ${clockVal}` : fallbackClock;
-    const isScore = !!raw.scoringPlay || lower.includes('touchdown') || lower.includes('home run') || lower.includes('goal');
+    const isScore = !!raw.scoringPlay || lower.includes('touchdown') || lower.includes('home run') || (sport === 'NHL' && lower.includes('goal'));
     const baseSport = FC.getBaseSport(sport);
+    const seed = Math.abs(String(raw.id || text).split('').reduce((a, c) => a + c.charCodeAt(0), 0));
 
     if (baseSport === 'football') {
       const yds = typeof raw.statYardage === 'number' ? raw.statYardage : 0;
@@ -209,32 +199,25 @@ window.FantasyCast = window.FantasyCast || {};
         result = isScore ? 'touchdown' : yds < 0 ? 'loss' : 'gain';
       }
 
-      const seed = Math.abs(String(raw.id || text).split('').reduce((a, c) => a + c.charCodeAt(0), 0));
-      const targetY = 18 + (seed % 64);
+      const lat = parseFootballLateral(text, seed);
+      const isDeep = lower.includes('deep');
+      const estAirRatio = kind === 'pass' ? (isDeep ? 0.8 : 0.58) : 0;
+      const airYds = kind === 'pass' && result !== 'incomplete' ? Math.round(Math.max(1, yds) * estAirRatio) : (kind === 'pass' ? (isDeep ? 22 : 9) : 0);
+      const yacYds = kind === 'pass' && result !== 'incomplete' ? Math.max(0, yds - airYds) : 0;
+      const dir = endYd >= startYd ? 1 : -1;
+      const catchYard = kind === 'pass' && result !== 'incomplete' ? Math.max(1, Math.min(99, startYd + dir * airYds)) : endYd;
 
       return {
         id: 'espn-play-' + (raw.id || seed),
-        sport: 'NFL',
-        kind,
-        result,
-        teamSide,
-        teamAbbr,
-        clock: clockStr,
-        yards: yds,
+        sport, kind, result, teamSide, teamAbbr, clock: clockStr,
+        yards: yds, airYds, yacYds, lateral: lat.label,
         fromYard: Math.max(0, Math.min(100, startYd)),
+        catchYard,
         toYard: Math.max(0, Math.min(100, endYd)),
-        qbY: 50,
-        targetY,
-        yacY: targetY,
-        headline: isScore
-          ? `SCORING PLAY! ${yds ? (yds > 0 ? '+' + yds : yds) + ' YDS' : ''}`
-          : (raw.type && raw.type.text ? raw.type.text.toUpperCase() : `${yds >= 0 ? '+' : ''}${yds} YDS`),
+        qbY: 50, targetY: lat.y, yacY: lat.y,
+        headline: isScore ? `TOUCHDOWN ${yds ? (yds > 0 ? '+' + yds : yds) + ' YDS' : ''}` : (raw.type && raw.type.text ? raw.type.text.toUpperCase() : `${yds >= 0 ? '+' : ''}${yds} YDS`),
         description: text,
-        primaryPlayerId: null,
-        secondaryPlayerId: null,
-        fptsAwarded: [],
-        isScore,
-        isBigPlay: isScore || Math.abs(yds) >= 18,
+        primaryPlayerId: null, secondaryPlayerId: null, isScore, isBigPlay: isScore || Math.abs(yds) >= 18,
       };
     }
 
@@ -252,14 +235,15 @@ window.FantasyCast = window.FantasyCast || {};
       const pts = (!madeScore || isMiss || isSteal || isNonShot)
         ? 0
         : (typeof raw.scoreValue === 'number' && raw.scoreValue > 0 ? raw.scoreValue : (isThree ? 3 : lower.includes('free throw') ? 1 : 2));
+
+      // Extract real ESPN court feet coordinates if present
       const coord = raw.coordinate || {};
-      const seed = Math.abs(String(raw.id || text).split('').reduce((a, c) => a + c.charCodeAt(0), 0));
-      const fromX = typeof coord.x === 'number' && coord.x >= 0 && coord.x <= 100
-        ? (isAway ? 55 + (coord.x % 35) : 10 + (coord.x % 35))
-        : (isAway ? (isThree ? 66 : 80) : (isThree ? 34 : 20));
-      const fromY = typeof coord.y === 'number' && coord.y >= 0 && coord.y <= 100
-        ? Math.max(14, Math.min(86, coord.y))
-        : (20 + (seed % 60));
+      const hasRealCoord = typeof coord.x === 'number' && typeof coord.y === 'number' && coord.x >= 0 && coord.x <= 50 && coord.y >= -5 && coord.y <= 50;
+      const rawXFt = hasRealCoord ? coord.x : (isThree ? FC.BASKETBALL_ZONES.three[seed % FC.BASKETBALL_ZONES.three.length].xFt : FC.BASKETBALL_ZONES.two[seed % FC.BASKETBALL_ZONES.two.length].xFt);
+      const rawYFt = hasRealCoord ? Math.abs(coord.y) + 5.25 : (isThree ? FC.BASKETBALL_ZONES.three[seed % FC.BASKETBALL_ZONES.three.length].yFt : FC.BASKETBALL_ZONES.two[seed % FC.BASKETBALL_ZONES.two.length].yFt);
+      const norm = FC.normalizeCourtShotFeet(rawXFt, rawYFt, isThree ? 3 : 2);
+      const fullX = isAway ? Math.round(94 - (norm.yFt / 47) * 44) : Math.round(6 + (norm.yFt / 47) * 44);
+      const fullY = Math.round((norm.xFt / 50) * 100);
 
       const headline = isTimeout ? 'TIMEOUT'
         : isFoul ? 'FOUL'
@@ -267,33 +251,22 @@ window.FantasyCast = window.FantasyCast || {};
         : isSub ? 'SUBSTITUTION'
         : isSteal ? 'TURNOVER / STEAL'
         : isMiss ? 'MISSED SHOT'
-        : pts === 3 ? '3-POINTER MADE! +3'
-        : isDunk && pts > 0 ? 'DUNK! +2'
+        : pts === 3 ? '3PT MADE • +3'
+        : isDunk && pts > 0 ? 'DUNK • +2'
         : pts > 0 ? `+${pts} PTS`
         : ((raw.type && raw.type.text) ? raw.type.text.toUpperCase() : 'LIVE PLAY');
 
       return {
         id: 'espn-play-' + (raw.id || seed),
-        sport: 'NBA',
+        sport,
         kind: isSteal || isNonShot ? 'steal' : isDunk ? 'dunk' : isThree ? '3pt' : 'drive',
         result: isSteal ? 'turnover' : (isMiss || pts === 0) ? 'miss' : 'made',
-        teamSide,
-        teamAbbr,
-        clock: clockStr,
-        fromX,
-        fromY,
+        teamSide, teamAbbr, clock: clockStr,
+        fromX: fullX, fromY: fullY, xFt: norm.xFt, yFt: norm.yFt, hasRealCoord,
         assistX: lower.includes('assists') ? (isAway ? 58 : 42) : null,
         assistY: lower.includes('assists') ? 50 : null,
-        rimX: isAway ? 91 : 9,
-        rimY: 50,
-        pts,
-        headline,
-        description: text,
-        primaryPlayerId: null,
-        secondaryPlayerId: null,
-        fptsAwarded: [],
-        isScore: pts > 0,
-        isBigPlay: pts === 3 || (isDunk && pts > 0) || isSteal,
+        rimX: isAway ? 91 : 9, rimY: 50, pts, headline, description: text,
+        primaryPlayerId: null, secondaryPlayerId: null, isScore: pts > 0, isBigPlay: pts === 3 || (isDunk && pts > 0) || isSteal,
       };
     }
 
@@ -303,55 +276,29 @@ window.FantasyCast = window.FantasyCast || {};
       const isSingle = lower.includes('singled') || lower.includes('single');
       const isWalk = lower.includes('walked') || lower.includes('walk');
       const isK = lower.includes('struck out') || lower.includes('strikeout');
-      const seed = Math.abs(String(raw.id || text).split('').reduce((a, c) => a + c.charCodeAt(0), 0));
-
       return {
-        id: 'espn-play-' + (raw.id || seed),
-        sport: 'MLB',
+        id: 'espn-play-' + (raw.id || seed), sport,
         kind: isHr ? 'hr' : isDouble ? 'double' : isSingle ? 'single' : isWalk ? 'walk' : isK ? 'strikeout' : 'out',
         result: isHr ? 'hr' : (isDouble || isSingle) ? 'hit' : isWalk ? 'walk' : 'out',
-        teamSide,
-        teamAbbr,
-        clock: clockStr,
-        landX: 18 + (seed % 64),
-        landY: isHr ? 10 : isDouble ? 24 : 42,
-        exitVelo: 0,
-        distance: 0,
-        headline: isHr ? 'HOME RUN!' : isDouble ? 'DOUBLE' : isSingle ? 'SINGLE' : isWalk ? 'WALK' : isK ? 'STRIKEOUT' : 'IN PLAY',
-        description: text,
-        primaryPlayerId: null,
-        secondaryPlayerId: null,
-        fptsAwarded: [],
-        isScore: isScore || isHr,
-        isBigPlay: isHr || isDouble || isK,
+        teamSide, teamAbbr, clock: clockStr,
+        landX: 18 + (seed % 64), landY: isHr ? 10 : isDouble ? 24 : 42, exitVelo: 0, distance: 0,
+        headline: isHr ? 'HOME RUN' : isDouble ? 'DOUBLE' : isSingle ? 'SINGLE' : isWalk ? 'WALK' : isK ? 'STRIKEOUT' : 'IN PLAY',
+        description: text, primaryPlayerId: null, secondaryPlayerId: null, isScore: isScore || isHr, isBigPlay: isHr || isDouble || isK,
       };
     }
 
-    // NHL
     const isGoal = lower.includes('goal') && !lower.includes('goaltender');
     const isHit = lower.includes('hit');
-    const seed = Math.abs(String(raw.id || text).split('').reduce((a, c) => a + c.charCodeAt(0), 0));
     return {
-      id: 'espn-play-' + (raw.id || seed),
-      sport: 'NHL',
+      id: 'espn-play-' + (raw.id || seed), sport,
       kind: isGoal ? 'goal' : isHit ? 'hit' : 'save',
       result: isGoal ? 'goal' : isHit ? 'hit' : 'save',
-      teamSide,
-      teamAbbr,
-      clock: clockStr,
-      fromX: isAway ? 74 : 26,
-      fromY: 24 + (seed % 52),
-      passX: isGoal ? (isAway ? 64 : 36) : null,
-      passY: isGoal ? 58 : null,
-      goalX: isAway ? 91 : 9,
-      goalY: 50,
-      headline: isGoal ? 'GOAL!' : isHit ? 'BODY CHECK' : 'SHOT / SAVE',
-      description: text,
-      primaryPlayerId: null,
-      secondaryPlayerId: null,
-      fptsAwarded: [],
-      isScore: isGoal,
-      isBigPlay: isGoal,
+      teamSide, teamAbbr, clock: clockStr,
+      fromX: isAway ? 74 : 26, fromY: 24 + (seed % 52),
+      passX: isGoal ? (isAway ? 64 : 36) : null, passY: isGoal ? 58 : null,
+      goalX: isAway ? 91 : 9, goalY: 50,
+      headline: isGoal ? 'GOAL' : isHit ? 'BODY CHECK' : 'SHOT / SAVE',
+      description: text, primaryPlayerId: null, secondaryPlayerId: null, isScore: isGoal, isBigPlay: isGoal,
     };
   }
 
@@ -406,36 +353,38 @@ window.FantasyCast = window.FantasyCast || {};
     });
   }
 
-  function hydratePlayersFromSummary(game, summary, scoringFormat) {
+  function hydratePlayersFromSummary(game, summary, rawPlays) {
     const blocks = (summary.boxscore && summary.boxscore.players) || [];
     const byId = new Map();
+    const byEspnAthleteId = new Map();
+    const baseSport = FC.getBaseSport(game.sport);
 
     function getOrCreate(ath, teamAbbr) {
       const pid = `espn-${game.sport.toLowerCase()}-${ath.id || ath.displayName}`;
-      const baseSport = FC.getBaseSport(game.sport);
       if (!byId.has(pid)) {
         const baseStats = baseSport === 'football'
-          ? { fpts: 0, passYds: 0, passTd: 0, rushYds: 0, rushTd: 0, rec: 0, recYds: 0, recTd: 0, tgt: 0, yac: 0, drops: 0, td: 0, airYds: 0, int: 0 }
+          ? { totalYds: 0, passYds: 0, passTd: 0, rushYds: 0, rushTd: 0, rec: 0, recYds: 0, recTd: 0, tgt: 0, yac: 0, drops: 0, td: 0, airYds: 0, int: 0 }
           : baseSport === 'basketball'
-            ? { fpts: 0, pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, tpm: 0, fgm: 0, fga: 0, fgPct: 0, tov: 0 }
+            ? { pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, tpm: 0, fgm: 0, fga: 0, fgPct: 0, efgPct: 0, tov: 0 }
             : baseSport === 'baseball'
-              ? { fpts: 0, hits: 0, ab: 0, hr: 0, rbi: 0, runs: 0, bb: 0, so: 0, er: 0, exitVelo: 0 }
-              : { fpts: 0, goals: 0, assists: 0, pts: 0, sog: 0, hits: 0, saves: 0, blk: 0 };
+              ? { hits: 0, ab: 0, hr: 0, rbi: 0, runs: 0, bb: 0, so: 0, er: 0, exitVelo: 0 }
+              : { goals: 0, assists: 0, pts: 0, sog: 0, hits: 0, saves: 0, blk: 0 };
 
-        byId.set(pid, {
+        const obj = {
           id: pid,
+          espnAthleteId: ath.id ? String(ath.id) : '',
           name: ath.displayName || ath.shortName || 'Player',
           num: ath.jersey || '0',
           pos: (ath.position && ath.position.abbreviation) || '—',
           teamAbbr,
           sport: game.sport,
           stats: baseStats,
-          lastDelta: 0,
           lastPlayAt: 0,
-          fptsHistory: [],
           plays: [],
           visualEvents: [],
-        });
+        };
+        byId.set(pid, obj);
+        if (ath.id) byEspnAthleteId.set(String(ath.id), obj);
       }
       return byId.get(pid);
     }
@@ -459,7 +408,6 @@ window.FantasyCast = window.FantasyCast || {};
             return null;
           };
 
-          const baseSport = FC.getBaseSport(game.sport);
           if (baseSport === 'football') {
             if (catName.includes('pass')) {
               p.stats.passYds += safeNum(getVal(['YDS']));
@@ -489,7 +437,6 @@ window.FantasyCast = window.FantasyCast || {};
             if (fg) {
               p.stats.fgm = parseSplitFirst(fg);
               p.stats.fga = parseSplitSecond(fg);
-              p.stats.fgPct = p.stats.fga > 0 ? Math.round((p.stats.fgm / p.stats.fga) * 100) : 0;
             }
           } else if (baseSport === 'baseball') {
             if (catName.includes('pitch')) {
@@ -513,7 +460,6 @@ window.FantasyCast = window.FantasyCast || {};
             } else {
               p.stats.goals = safeNum(getVal(['G']));
               p.stats.assists = safeNum(getVal(['A']));
-              p.stats.pts = p.stats.goals + p.stats.assists;
               p.stats.sog = safeNum(getVal(['S', 'SOG']));
               p.stats.hits = safeNum(getVal(['HT', 'HITS', 'HIT']));
               p.stats.blk = safeNum(getVal(['BS', 'BLK']));
@@ -523,15 +469,99 @@ window.FantasyCast = window.FantasyCast || {};
       });
     });
 
+    // Attach REAL ESPN plays & spatial coordinates per player!
+    if (Array.isArray(rawPlays) && rawPlays.length) {
+      rawPlays.forEach((rp) => {
+        const text = rp.text || '';
+        const lower = text.toLowerCase();
+        const seed = Math.abs(String(rp.id || text).split('').reduce((a, c) => a + c.charCodeAt(0), 0));
+        const clockStr = (rp.period && rp.period.number && rp.clock && rp.clock.displayValue)
+          ? `${FC.SPORTS[game.sport].periodLabel}${rp.period.number} ${rp.clock.displayValue}`
+          : '';
+
+        if (baseSport === 'basketball' && rp.shootingPlay && !lower.includes('free throw')) {
+          const partId = rp.participants && rp.participants[0] && rp.participants[0].athlete && String(rp.participants[0].athlete.id);
+          const shooter = (partId && byEspnAthleteId.get(partId)) || Array.from(byId.values()).find((pl) => lower.startsWith(pl.name.toLowerCase()));
+          if (!shooter) return;
+
+          const isThree = lower.includes('three point') || lower.includes('3-pt') || lower.includes('3pt') || rp.scoreValue === 3;
+          const pts = isThree ? 3 : 2;
+          const made = !!rp.scoringPlay;
+          const coord = rp.coordinate || {};
+          const hasReal = typeof coord.x === 'number' && typeof coord.y === 'number' && coord.x >= 0 && coord.x <= 50 && coord.y >= -5 && coord.y <= 50;
+          const rawXFt = hasReal ? coord.x : (isThree ? FC.BASKETBALL_ZONES.three[seed % FC.BASKETBALL_ZONES.three.length].xFt : FC.BASKETBALL_ZONES.two[seed % FC.BASKETBALL_ZONES.two.length].xFt);
+          const rawYFt = hasReal ? Math.abs(coord.y) + 5.25 : (isThree ? FC.BASKETBALL_ZONES.three[seed % FC.BASKETBALL_ZONES.three.length].yFt : FC.BASKETBALL_ZONES.two[seed % FC.BASKETBALL_ZONES.two.length].yFt);
+          const pt = FC.normalizeCourtShotFeet(rawXFt, rawYFt, pts);
+          const zone = isThree
+            ? (pt.yFt <= 14 ? (pt.xFt < 25 ? 'Left Corner 3' : 'Right Corner 3') : pt.xFt < 18 ? 'Left Wing 3' : pt.xFt > 32 ? 'Right Wing 3' : 'Top 3')
+            : (pt.yFt <= 11 && pt.xFt >= 19 && pt.xFt <= 31 ? 'Paint / Rim' : 'Midrange 2');
+
+          shooter.visualEvents.unshift({
+            id: `espn-sh-${rp.id || seed}`,
+            kind: 'shot', made, pts, zone,
+            xFt: pt.xFt, yFt: pt.yFt,
+            sourceType: hasReal ? 'espn-coord' : 'espn-text',
+            clock: clockStr,
+            desc: text,
+          });
+        } else if (baseSport === 'football' && (lower.includes('pass') || lower.includes('run') || lower.includes('rush'))) {
+          const matchedPlayers = Array.from(byId.values()).filter((pl) => {
+            const parts = pl.name.split(' ');
+            const last = parts[parts.length - 1];
+            const firstInit = parts[0] ? parts[0][0] + '.' : '';
+            return text.includes(pl.name) || (last.length > 2 && text.includes(`${firstInit}${last}`)) || (last.length > 2 && text.includes(`${firstInit} ${last}`));
+          });
+          if (!matchedPlayers.length) return;
+
+          const yds = typeof rp.statYardage === 'number' ? rp.statYardage : 0;
+          const startYd = (rp.start && typeof rp.start.yardLine === 'number') ? rp.start.yardLine : 40;
+          const endYd = (rp.end && typeof rp.end.yardLine === 'number') ? rp.end.yardLine : Math.max(0, Math.min(100, startYd + yds));
+          const isPass = lower.includes('pass');
+          const isInc = lower.includes('incomplete');
+          const isTd = !!rp.scoringPlay || lower.includes('touchdown');
+          const lat = parseFootballLateral(text, seed);
+          const isDeep = lower.includes('deep');
+          const airYds = isPass ? (isInc ? (isDeep ? 20 : 9) : Math.round(Math.max(1, yds) * (isDeep ? 0.78 : 0.56))) : 0;
+          const yacYds = isPass && !isInc ? Math.max(0, yds - airYds) : 0;
+          const catchYd = isPass && !isInc ? Math.min(99, Math.max(1, startYd + airYds)) : endYd;
+
+          matchedPlayers.forEach((pl) => {
+            if (isPass && !isInc) {
+              pl.stats.airYds = (pl.stats.airYds || 0) + airYds;
+              pl.stats.yac = (pl.stats.yac || 0) + yacYds;
+            }
+            pl.visualEvents.unshift({
+              id: `espn-fb-${rp.id || seed}-${pl.id}`,
+              kind: isPass ? 'target' : 'rush',
+              outcome: isTd ? 'td' : isInc ? 'incomplete' : isPass ? 'catch' : 'rush',
+              losYard: Math.min(95, Math.max(5, startYd)),
+              catchYard: Math.min(99, Math.max(5, catchYd)),
+              catchY: lat.y,
+              endYard: Math.min(100, Math.max(5, endYd)),
+              endY: lat.y,
+              airYds, yacYds, totalYds: isInc ? 0 : yds,
+              route: isPass ? (isDeep ? `Deep ${lat.label}` : `Short ${lat.label}`) : `Rush (${lat.label})`,
+              lateral: lat.label,
+              sourceType: 'espn-text',
+              clock: clockStr,
+              desc: text,
+            });
+          });
+        }
+      });
+    }
+
+    const defaultSortKey = FC.SPORTS[game.sport].defaultSort || 'pts';
     const list = Array.from(byId.values()).map((p) => {
-      p.stats.fpts = FC.calcFantasyPoints(p, scoringFormat);
-      p.fptsHistory = [Math.max(0, +(p.stats.fpts * 0.45).toFixed(1)), Math.max(0, +(p.stats.fpts * 0.78).toFixed(1)), p.stats.fpts];
-      p.visualEvents = FC.seedVisualEventsForPlayer ? FC.seedVisualEventsForPlayer(p) : [];
+      FC.computeDerivedStats(p);
+      if (!p.visualEvents.length && FC.seedVisualEventsForPlayer) {
+        p.visualEvents = FC.seedVisualEventsForPlayer(p).map((ev) => Object.assign({}, ev, { sourceType: 'boxscore-est' }));
+      }
       return p;
     });
 
-    list.sort((a, b) => b.stats.fpts - a.stats.fpts);
-    game.players = list.slice(0, 22);
+    list.sort((a, b) => (b.stats[defaultSortKey] || 0) - (a.stats[defaultSortKey] || 0));
+    game.players = list.slice(0, 24);
   }
 
   FC.fetchLiveScoreboards = async function () {
@@ -542,7 +572,6 @@ window.FantasyCast = window.FantasyCast || {};
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
         const events = (json.events || []).map((ev) => parseEspnScoreboardEvent(ev, sp)).filter(Boolean);
-        // Prioritize LIVE ('in'), then FINAL ('post'), then upcoming ('pre')
         const rank = { in: 0, post: 1, pre: 2 };
         events.sort((a, b) => (rank[a.espnState] ?? 3) - (rank[b.espnState] ?? 3));
         return events.slice(0, 4);
@@ -551,17 +580,14 @@ window.FantasyCast = window.FantasyCast || {};
 
     const allGames = [];
     results.forEach((r) => {
-      if (r.status === 'fulfilled' && Array.isArray(r.value)) {
-        allGames.push(...r.value);
-      }
+      if (r.status === 'fulfilled' && Array.isArray(r.value)) allGames.push(...r.value);
     });
-    // Sort across all sports so currently LIVE ('in') games appear first!
     const globalRank = { in: 0, post: 1, pre: 2 };
     allGames.sort((a, b) => (globalRank[a.espnState] ?? 3) - (globalRank[b.espnState] ?? 3));
     return allGames;
   };
 
-  FC.fetchLiveGameSummary = async function (game, scoringFormat) {
+  FC.fetchLiveGameSummary = async function (game) {
     if (!game || !game.espnEventId) return game;
     const path = SPORT_PATHS[game.sport];
     if (!path) return game;
@@ -571,28 +597,10 @@ window.FantasyCast = window.FantasyCast || {};
     const summary = await res.json();
 
     hydrateTeamStatsFromSummary(game, summary);
-    hydratePlayersFromSummary(game, summary, scoringFormat);
 
-    // Win probability
-    if (Array.isArray(summary.winprobability) && summary.winprobability.length) {
-      const wp = summary.winprobability;
-      const sampled = [];
-      const step = Math.max(1, Math.floor(wp.length / 20));
-      for (let i = 0; i < wp.length; i += step) {
-        sampled.push(Math.round((wp[i].homeWinPercentage || 0.5) * 100));
-      }
-      const last = Math.round((wp[wp.length - 1].homeWinPercentage || 0.5) * 100);
-      if (sampled[sampled.length - 1] !== last) sampled.push(last);
-      game.winProbHome = last;
-      game.winProbHistory = sampled;
-    }
-
-    // Plays & Drives
-    const awayTeamObj = { id: game.away.espnId, abbreviation: game.away.abbr };
-    const homeTeamObj = { id: game.home.espnId, abbreviation: game.home.abbr };
-    let rawPlays = [];
-
+    // Collect plays first so we can bind real spatial events to players!
     const baseSport = FC.getBaseSport(game.sport);
+    let rawPlays = [];
     if (baseSport === 'football' && summary.drives) {
       const drives = [...(summary.drives.previous || [])];
       if (summary.drives.current) drives.push(summary.drives.current);
@@ -612,7 +620,24 @@ window.FantasyCast = window.FantasyCast || {};
       rawPlays = summary.plays;
     }
 
+    hydratePlayersFromSummary(game, summary, rawPlays);
+
+    if (Array.isArray(summary.winprobability) && summary.winprobability.length) {
+      const wp = summary.winprobability;
+      const sampled = [];
+      const step = Math.max(1, Math.floor(wp.length / 28));
+      for (let i = 0; i < wp.length; i += step) {
+        sampled.push(Math.round((wp[i].homeWinPercentage || 0.5) * 100));
+      }
+      const last = Math.round((wp[wp.length - 1].homeWinPercentage || 0.5) * 100);
+      if (sampled[sampled.length - 1] !== last) sampled.push(last);
+      game.winProbHome = last;
+      game.winProbHistory = sampled;
+    }
+
     if (rawPlays.length) {
+      const awayTeamObj = { id: game.away.espnId, abbreviation: game.away.abbr };
+      const homeTeamObj = { id: game.home.espnId, abbreviation: game.home.abbr };
       const recent = rawPlays.slice(-30).reverse();
       const mapped = recent.map((rp) => mapEspnPlay(rp, game.sport, awayTeamObj, homeTeamObj, game.espnClockText, game.ballOn));
       game.playLog = mapped;
@@ -621,12 +646,8 @@ window.FantasyCast = window.FantasyCast || {};
         game.ballOn = mapped[0].toYard;
       }
       if (baseSport === 'basketball') {
-        game.shots = mapped.slice(0, 14).map((p) => ({
-          x: p.fromX,
-          y: p.fromY,
-          made: p.result === 'made',
-          teamSide: p.teamSide,
-          pts: p.pts || 2,
+        game.shots = mapped.filter((p) => p.kind !== 'steal').slice(0, 16).map((p) => ({
+          x: p.fromX, y: p.fromY, made: p.result === 'made', teamSide: p.teamSide, pts: p.pts || 2,
         }));
       }
     }
