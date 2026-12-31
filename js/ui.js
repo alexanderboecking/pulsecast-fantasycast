@@ -1,5 +1,5 @@
 /* ==========================================================================
-   PULSECAST — Interactive Views, Customization Studio & Player Spotlight UI
+   PULSECAST — Interactive Views, Favorite Players & Advanced Analytics UI
    ========================================================================== */
 
 window.FantasyCast = window.FantasyCast || {};
@@ -15,19 +15,10 @@ window.FantasyCast = window.FantasyCast || {};
       .replace(/"/g, '&quot;');
   }
 
-  function hexToRgba(hex, alpha) {
-    const clean = (hex || '#38bdf8').replace('#', '');
-    const bigint = parseInt(clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean, 16);
-    const r = (bigint >> 16) & 255;
-    const g = (bigint >> 8) & 255;
-    const b = bigint & 255;
-    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-  }
-
   function starIcon(filled) {
     return filled
-      ? `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`
-      : `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+      ? `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`
+      : `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
   }
 
   function getPlayerSummaryLine(p) {
@@ -38,7 +29,7 @@ window.FantasyCast = window.FantasyCast || {};
       if (p.pos === 'RB') return `${s.rushYds} RUSH • ${s.rec} REC ${s.recYds} YD • ${s.td} TD`;
       return `${s.rec}/${s.tgt} REC • ${s.recYds} YDS • ${s.yac || 0} YAC`;
     }
-    if (base === 'basketball') return `${s.pts} PTS • ${s.reb} REB • ${s.ast} AST • ${s.tpm} 3PM`;
+    if (base === 'basketball') return `${s.pts} PTS • ${s.reb} REB • ${s.ast} AST • ${s.fgPct || 0}% FG`;
     if (base === 'baseball') {
       if (p.pos === 'P') return `${s.so} K • ${s.bb} BB • ${s.er || 0} ER`;
       return `${s.hits}-${s.ab} • ${s.hr} HR • ${s.rbi} RBI`;
@@ -48,6 +39,16 @@ window.FantasyCast = window.FantasyCast || {};
       return `${s.goals} G • ${s.assists} A • ${s.sog} SOG`;
     }
     return '';
+  }
+
+  function getHeadlineStat(p) {
+    const s = p.stats;
+    const base = FC.getBaseSport(p.sport);
+    if (base === 'football') return { val: Math.round(s.totalYds || 0), lbl: 'YDS' };
+    if (base === 'basketball') return { val: s.pts || 0, lbl: 'PTS' };
+    if (base === 'baseball') return p.pos === 'P' ? { val: s.so || 0, lbl: 'K' } : { val: `${s.hits || 0}-${s.ab || 0}`, lbl: 'H-AB' };
+    if (base === 'hockey') return p.pos === 'G' ? { val: s.saves || 0, lbl: 'SV' } : { val: s.pts || 0, lbl: 'PTS' };
+    return { val: 0, lbl: '' };
   }
 
   function getTeamColor(state, abbr) {
@@ -106,7 +107,7 @@ window.FantasyCast = window.FantasyCast || {};
 
       return `
         <button class="scorebug-card ${isActive ? 'active' : ''} ${rz ? 'red-zone' : ''}" data-select-game="${g.id}">
-          ${watchedHere > 0 ? `<span class="scorebug-watch-pip" title="${watchedHere} watched player(s) in this game">★</span>` : ''}
+          ${watchedHere > 0 ? `<span class="scorebug-watch-pip" title="${watchedHere} starred player(s) in this game">★</span>` : ''}
           <div class="scorebug-top">
             <span class="scorebug-sport-tag">${g.sport}</span>
             ${rz ? `<span class="scorebug-rz">RED ZONE</span>` : `<span class="tabular">${esc(FC.formatClock(g))}</span>`}
@@ -134,7 +135,7 @@ window.FantasyCast = window.FantasyCast || {};
     }).join('');
   };
 
-  // ==================== HERO LIVE CAST VIEW ====================
+  // ==================== PLAYER STATS TABLE ====================
   function renderPlayerTableHtml(state, players, sport, options) {
     const opts = options || {};
     const schema = FC.PLAYER_STAT_SCHEMAS[sport] || [];
@@ -142,8 +143,11 @@ window.FantasyCast = window.FantasyCast || {};
     const cols = schema.filter((c) => enabledKeys.includes(c.key));
     const now = Date.now();
 
-    const sortKey = state.playerSort.key;
+    const defaultSortKey = (FC.SPORTS[sport] && FC.SPORTS[sport].defaultSort) || (cols[0] && cols[0].key) || 'pts';
+    const sortKey = schema.some((c) => c.key === state.playerSort.key) ? state.playerSort.key : defaultSortKey;
     const sortDir = state.playerSort.dir;
+
+    // Sort with starred players easily floatable or purely by metric
     const sorted = [...players].sort((a, b) => {
       const av = a.stats[sortKey] || 0;
       const bv = b.stats[sortKey] || 0;
@@ -153,29 +157,20 @@ window.FantasyCast = window.FantasyCast || {};
     const rowsHtml = sorted.length
       ? sorted.map((p) => {
           const isWatched = state.prefs.watchedPlayerIds.includes(p.id);
-          const isHot = now - (p.lastPlayAt || 0) < 2800;
+          const isHot = now - (p.lastPlayAt || 0) < 2600;
           const color = getTeamColor(state, p.teamAbbr);
-          const showDelta = isHot && p.lastDelta !== 0;
 
-          const cells = cols.map((c) => {
+          const cells = cols.map((c, idx) => {
             const val = p.stats[c.key] || 0;
             const formatted = c.fmt(val);
-            if (c.key === 'fpts') {
-              return `
-                <td class="fpts-cell tabular">
-                  ${formatted}
-                  ${showDelta ? `<span class="fpts-delta ${p.lastDelta < 0 ? 'neg' : ''}">${p.lastDelta > 0 ? '+' : ''}${p.lastDelta.toFixed(1)}</span>` : ''}
-                </td>
-              `;
-            }
-            return `<td class="tabular">${formatted}</td>`;
+            return `<td class="${idx === 0 ? 'fpts-cell ' : ''}tabular">${formatted}</td>`;
           }).join('');
 
           return `
             <tr class="${isWatched ? 'row-watched' : ''} ${isHot ? 'row-flash' : ''}" data-open-player="${p.id}">
               <td>
                 <div class="player-cell">
-                  <button class="star-btn ${isWatched ? 'starred' : ''}" data-toggle-watch-player="${p.id}" title="${isWatched ? 'Remove from Watchlist' : 'Add to Watchlist'}">
+                  <button class="star-btn ${isWatched ? 'starred' : ''}" data-toggle-watch-player="${p.id}" title="${isWatched ? 'Unstar player' : 'Star favorite player'}">
                     ${starIcon(isWatched)}
                   </button>
                   <span class="player-avatar-chip" style="background:${color}">#${esc(p.num)}</span>
@@ -230,9 +225,9 @@ window.FantasyCast = window.FantasyCast || {};
       return `
         <div class="team-comp-row">
           <div class="team-comp-labels">
-            <span class="team-comp-val tabular" style="color:#fff">${esc(m.fmt(aVal))}</span>
+            <span class="team-comp-val tabular">${esc(m.fmt(aVal))}</span>
             <span class="team-comp-metric">${esc(m.label)}</span>
-            <span class="team-comp-val home tabular" style="color:#fff">${esc(m.fmt(hVal))}</span>
+            <span class="team-comp-val home tabular">${esc(m.fmt(hVal))}</span>
           </div>
           <div class="team-comp-bars">
             <div class="bar-track away">
@@ -252,82 +247,71 @@ window.FantasyCast = window.FantasyCast || {};
         ${bars || `<div class="empty-state">Enable team metrics in Customize Studio.</div>`}
         <div class="win-prob-box">
           <div class="win-prob-header">
-            <span style="color:${game.away.color === '#0E2240' ? '#93c5fd' : '#e2e8f0'}">${esc(game.away.abbr)} ${awayProb}%</span>
-            <span style="color:var(--text-muted); font-size:10px; letter-spacing:0.08em;">LIVE WIN PROBABILITY</span>
-            <span style="color:${game.home.color === '#0E2240' ? '#93c5fd' : '#e2e8f0'}">${esc(game.home.abbr)} ${game.winProbHome}%</span>
+            <span class="wp-team-pill"><i class="team-dot" style="background:${game.away.color}"></i> ${esc(game.away.abbr)} <strong class="tabular">${awayProb}%</strong></span>
+            <span style="color:var(--text-muted); font-size:10px; letter-spacing:0.08em;">WIN PROBABILITY</span>
+            <span class="wp-team-pill"><strong class="tabular">${game.winProbHome}%</strong> ${esc(game.home.abbr)} <i class="team-dot" style="background:${game.home.color}"></i></span>
           </div>
-          ${FC.renderWinProbChart(game)}
+          ${FC.renderWinProbChart(game, state.prefs.theme)}
         </div>
       </div>
     `;
   }
 
-  function renderWatchlistPanelHtml(state) {
+  // ==================== FAVORITE PLAYERS SIDEBAR (EASY ADVANCED STATS ACCESS) ====================
+  function renderFavoritesPanelHtml(state) {
     const watched = [];
-    let totalFpts = 0;
     const now = Date.now();
 
     state.prefs.watchedPlayerIds.forEach((pid) => {
       const found = findPlayerAndGame(state, pid);
       if (found && state.prefs.activeSports.includes(found.game.sport)) {
         watched.push(found);
-        totalFpts += found.player.stats.fpts;
       }
     });
-
-    watched.sort((a, b) => b.player.stats.fpts - a.player.stats.fpts);
 
     return `
       <section class="panel">
         <div class="panel-header">
           <div class="panel-title">
-            <span>★ My FantasyCast</span>
-            <span class="panel-subtitle">${watched.length} Watched</span>
+            <span>★ Favorite Players</span>
+            <span class="panel-subtitle">${watched.length} Starred</span>
           </div>
-          <button class="seg-btn active" data-open-customize="players">+ Edit Lineup</button>
-        </div>
-
-        <div class="watch-total-bar">
-          <div>
-            <div style="font-size:10px; font-weight:700; letter-spacing:0.09em; color:var(--text-secondary);">LIVE WATCHLIST TOTAL</div>
-            <div style="font-size:11px; color:var(--text-muted);">Across ${state.prefs.activeSports.join(' • ')}</div>
-          </div>
-          <div class="watch-total-val tabular">${totalFpts.toFixed(1)} <span style="font-size:12px; color:var(--accent-brand);">FPTS</span></div>
+          <button class="seg-btn active" data-open-customize="players">+ Manage</button>
         </div>
 
         <div class="watchlist-cards">
           ${watched.length ? watched.map(({ player, game }) => {
             const color = getTeamColor(state, player.teamAbbr);
-            const isHot = now - (player.lastPlayAt || 0) < 2800;
-            const inActiveGame = game.id === state.activeGameId;
+            const isHot = now - (player.lastPlayAt || 0) < 2600;
+            const hl = getHeadlineStat(player);
+            const isStageActive = state.activeGameId === game.id && state.stagePlayerMapId === player.id;
             return `
               <div class="watch-player-row ${isHot ? 'hot-flash' : ''}" data-open-player="${player.id}">
-                <div class="player-cell" style="min-width:0;">
+                <div class="player-cell" style="min-width:0; flex:1;">
                   <span class="player-avatar-chip" style="background:${color}">${esc(player.teamAbbr)}</span>
                   <div class="player-info-stack" style="min-width:0;">
-                    <span class="player-name">
-                      ${esc(player.name)}
-                      ${inActiveGame ? `<span class="live-onfield-tag">ON SCREEN</span>` : ''}
-                    </span>
+                    <span class="player-name">${esc(player.name)}</span>
                     <div class="watch-stat-summary">${esc(getPlayerSummaryLine(player))}</div>
                   </div>
                 </div>
-                <div class="watch-fpts-box">
-                  <div class="watch-fpts-num tabular">${player.stats.fpts.toFixed(1)}</div>
-                  <div class="watch-fpts-lbl">
-                    ${isHot && player.lastDelta !== 0
-                      ? `<span style="color:${player.lastDelta > 0 ? '#4ade80' : '#f87171'}">${player.lastDelta > 0 ? '+' : ''}${player.lastDelta.toFixed(1)}</span>`
-                      : esc(player.sport)}
+                <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+                  <div class="watch-fpts-box">
+                    <div class="watch-fpts-num tabular">${esc(hl.val)}</div>
+                    <div class="watch-fpts-lbl">${esc(hl.lbl)}</div>
                   </div>
+                  <button class="watch-chart-btn ${isStageActive ? 'active' : ''}" data-stage-fav-player="${game.id}:${player.id}" title="Open ${esc(player.name)}'s advanced visual chart on main stage">
+                    Map →
+                  </button>
                 </div>
               </div>
             `;
-          }).join('') : `<div class="empty-state">Star any player to track their live fantasy points across all sports here.</div>`}
+          }).join('') : `<div class="empty-state">Star any player to keep their live metrics &amp; shot/route charts 1 click away.</div>`}
         </div>
       </section>
     `;
   }
 
+  // ==================== HERO LIVE CAST VIEW ====================
   function renderCastView(state) {
     const activePool = state.games.filter((g) => state.prefs.activeSports.includes(g.sport));
     const game = activePool.find((g) => g.id === state.activeGameId) || activePool[0] || state.games[0];
@@ -340,7 +324,6 @@ window.FantasyCast = window.FantasyCast || {};
     const awayFollowed = state.prefs.watchedTeamAbbrs.includes(game.away.abbr);
     const homeFollowed = state.prefs.watchedTeamAbbrs.includes(game.home.abbr);
 
-    // Filter players for active game table
     let tablePlayers = game.players;
     if (state.castPlayerFilter === 'away') tablePlayers = game.players.filter((p) => p.teamAbbr === game.away.abbr);
     else if (state.castPlayerFilter === 'home') tablePlayers = game.players.filter((p) => p.teamAbbr === game.home.abbr);
@@ -351,7 +334,6 @@ window.FantasyCast = window.FantasyCast || {};
       tablePlayers = tablePlayers.filter((p) => p.name.toLowerCase().includes(q) || p.pos.toLowerCase().includes(q) || p.teamAbbr.toLowerCase().includes(q));
     }
 
-    // Play-by-play feed filter
     const watchedSet = new Set(state.prefs.watchedPlayerIds);
     const pbpList = game.playLog.filter((pl) => {
       if (state.pbpFilter === 'scoring') return pl.isScore;
@@ -363,7 +345,7 @@ window.FantasyCast = window.FantasyCast || {};
       ? `
         <div class="drive-bar">
           <div>
-            <strong style="color:#fff">${esc(game[game.possession].abbr)} DRIVE:</strong>
+            <strong>${esc(game[game.possession].abbr)} DRIVE:</strong>
             <span>${game.drivePlays.length} play${game.drivePlays.length === 1 ? '' : 's'} • ${Math.abs(Math.round(game.ballOn - game.driveStart))} yds</span>
           </div>
           <div class="drive-dots">
@@ -375,96 +357,95 @@ window.FantasyCast = window.FantasyCast || {};
       `
       : '';
 
-    const sbStyle = state.prefs.scoreboardStyle || 'minimal';
-    const arenaStyle = state.prefs.arenaStyle || 'analytic';
-    const animIntensity = state.prefs.animIntensity || 'subtle';
-
-    let scoreboardHtml = '';
-    if (sbStyle === 'compact') {
-      scoreboardHtml = `
-        <div class="matchup-banner sb-compact">
-          <div class="sb-compact-team">
-            <span class="sb-compact-bar" style="background:${game.away.color}"></span>
-            <span>${esc(game.away.city)} ${esc(game.away.name)}</span>
-            <span class="sb-compact-score tabular">${game.away.score}</span>
-            <button class="star-btn ${awayFollowed ? 'starred' : ''}" data-toggle-watch-team="${game.away.abbr}" title="Follow ${esc(game.away.name)}">${starIcon(awayFollowed)}</button>
+    // Clean, permanent Minimal Scoreboard Header
+    const scoreboardHtml = `
+      <div class="matchup-banner sb-minimal">
+        <div class="team-side away">
+          <div class="team-badge ${game.possession === 'away' ? 'has-poss' : ''}" style="background:${game.away.color}">${esc(game.away.abbr)}</div>
+          <div class="team-meta">
+            <div class="team-name-row">
+              <span class="team-city-name">${esc(game.away.city)} ${esc(game.away.name)}</span>
+              <button class="star-btn ${awayFollowed ? 'starred' : ''}" data-toggle-watch-team="${game.away.abbr}" title="Follow ${esc(game.away.name)}">
+                ${starIcon(awayFollowed)}
+              </button>
+            </div>
+            <span class="team-record">${esc(game.away.record)} • ${game.possession === 'away' ? 'OFFENSE' : 'DEFENSE'}</span>
           </div>
-          <div class="sb-compact-meta tabular">
-            <span style="color:var(--accent-brand)">${esc(game.sport)}</span>
+          <div class="team-big-score tabular ${state.lastScoreGameId === game.id && state.lastScoreSide === 'away' ? 'score-pop' : ''}">${game.away.score}</div>
+        </div>
+
+        <div class="matchup-center-clock">
+          <div class="clock-primary tabular">
+            <span class="clock-period">${esc(game.sport)}</span>
             <span>•</span>
             <span>${esc(FC.formatClock(game))}</span>
-            <span>•</span>
-            <span class="${rz ? 'redzone-text' : ''}" style="color:${rz ? 'var(--accent-live)' : 'var(--text-primary)'}">${esc(FC.formatSituation(game))}</span>
           </div>
-          <div class="sb-compact-team">
-            <button class="star-btn ${homeFollowed ? 'starred' : ''}" data-toggle-watch-team="${game.home.abbr}" title="Follow ${esc(game.home.name)}">${starIcon(homeFollowed)}</button>
-            <span class="sb-compact-score tabular">${game.home.score}</span>
-            <span>${esc(game.home.city)} ${esc(game.home.name)}</span>
-            <span class="sb-compact-bar" style="background:${game.home.color}"></span>
-          </div>
+          <div class="clock-situation ${rz ? 'redzone-text' : ''}">${esc(FC.formatSituation(game))}</div>
         </div>
-      `;
-    } else {
-      scoreboardHtml = `
-        <div class="matchup-banner ${sbStyle === 'minimal' ? 'sb-minimal' : ''}" style="--away-tint:${hexToRgba(game.away.color, 0.24)}; --home-tint:${hexToRgba(game.home.color, 0.24)};">
-          <div class="team-side away">
-            <div class="team-badge ${game.possession === 'away' ? 'has-poss' : ''}" style="background:${game.away.color}">${esc(game.away.abbr)}</div>
-            <div class="team-meta">
-              <div class="team-name-row">
-                <span class="team-city-name">${esc(game.away.city)} ${esc(game.away.name)}</span>
-                <button class="star-btn ${awayFollowed ? 'starred' : ''}" data-toggle-watch-team="${game.away.abbr}" title="Follow ${esc(game.away.name)}">
-                  ${starIcon(awayFollowed)}
-                </button>
-              </div>
-              <span class="team-record">${esc(game.away.record)} • ${game.possession === 'away' ? 'OFFENSE' : 'DEFENSE'}</span>
-            </div>
-            <div class="team-big-score tabular ${state.lastScoreGameId === game.id && state.lastScoreSide === 'away' ? 'score-pop' : ''}">${game.away.score}</div>
-          </div>
 
-          <div class="matchup-center-clock">
-            <div class="clock-primary tabular">
-              <span class="clock-period">${esc(game.sport)}</span>
-              <span>•</span>
-              <span>${esc(FC.formatClock(game))}</span>
+        <div class="team-side home">
+          <div class="team-badge ${game.possession === 'home' ? 'has-poss' : ''}" style="background:${game.home.color}">${esc(game.home.abbr)}</div>
+          <div class="team-meta">
+            <div class="team-name-row">
+              <span class="team-city-name">${esc(game.home.city)} ${esc(game.home.name)}</span>
+              <button class="star-btn ${homeFollowed ? 'starred' : ''}" data-toggle-watch-team="${game.home.abbr}" title="Follow ${esc(game.home.name)}">
+                ${starIcon(homeFollowed)}
+              </button>
             </div>
-            <div class="clock-situation ${rz ? 'redzone-text' : ''}">${esc(FC.formatSituation(game))}</div>
+            <span class="team-record">${esc(game.home.record)} • ${game.possession === 'home' ? 'OFFENSE' : 'DEFENSE'}</span>
           </div>
-
-          <div class="team-side home">
-            <div class="team-badge ${game.possession === 'home' ? 'has-poss' : ''}" style="background:${game.home.color}">${esc(game.home.abbr)}</div>
-            <div class="team-meta">
-              <div class="team-name-row">
-                <span class="team-city-name">${esc(game.home.city)} ${esc(game.home.name)}</span>
-                <button class="star-btn ${homeFollowed ? 'starred' : ''}" data-toggle-watch-team="${game.home.abbr}" title="Follow ${esc(game.home.name)}">
-                  ${starIcon(homeFollowed)}
-                </button>
-              </div>
-              <span class="team-record">${esc(game.home.record)} • ${game.possession === 'home' ? 'OFFENSE' : 'DEFENSE'}</span>
-            </div>
-            <div class="team-big-score tabular ${state.lastScoreGameId === game.id && state.lastScoreSide === 'home' ? 'score-pop' : ''}">${game.home.score}</div>
-          </div>
+          <div class="team-big-score tabular ${state.lastScoreGameId === game.id && state.lastScoreSide === 'home' ? 'score-pop' : ''}">${game.home.score}</div>
         </div>
-      `;
-    }
+      </div>
+    `;
+
+    // Decluttered Player Visual Quick-Pills Strip (Starred players pinned first!)
+    const starredInGame = game.players.filter((p) => watchedSet.has(p.id));
+    const othersInGame = game.players.filter((p) => !watchedSet.has(p.id)).slice(0, Math.max(4, 7 - starredInGame.length));
+    const quickPlayers = [...starredInGame, ...othersInGame];
 
     const stageFocusPlayer = state.stagePlayerMapId
       ? game.players.find((pl) => pl.id === state.stagePlayerMapId)
       : null;
 
+    const playerStripHtml = `
+      <div class="player-stage-strip" role="tablist" aria-label="Stage view">
+        <button class="stage-player-pill ${!stageFocusPlayer ? 'active' : ''}" data-set-stage-player="">
+          Live Game
+        </button>
+        <span class="stage-strip-divider" aria-hidden="true"></span>
+        ${quickPlayers.map((pl) => {
+          const isStar = watchedSet.has(pl.id);
+          const isOn = stageFocusPlayer && stageFocusPlayer.id === pl.id;
+          const shortName = pl.name.split(' ').length > 1 ? `${pl.name[0]}. ${pl.name.split(' ').slice(1).join(' ')}` : pl.name;
+          return `
+            <button class="stage-player-pill ${isOn ? 'active' : ''} ${isStar ? 'is-starred' : ''}" data-set-stage-player="${esc(pl.id)}" title="View ${esc(pl.name)}'s advanced visual chart">
+              ${isStar ? `<span class="pill-star">★</span>` : ''}
+              <span>${esc(shortName)}</span>
+              <span class="pill-pos">${esc(pl.pos)}</span>
+            </button>
+          `;
+        }).join('')}
+      </div>
+    `;
+
     const stageContentHtml = stageFocusPlayer
       ? `
         <div class="field-stage-wrap" style="padding:12px 14px;">
-          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
             <div style="display:flex; align-items:center; gap:8px;">
               <strong style="font-family:var(--font-display); font-size:17px; letter-spacing:0.04em; text-transform:uppercase;">
-                ${esc(stageFocusPlayer.name)} (${esc(stageFocusPlayer.teamAbbr)} ${esc(stageFocusPlayer.pos)}) — Advanced Visual Chart
+                ${esc(stageFocusPlayer.name)} (${esc(stageFocusPlayer.teamAbbr)} ${esc(stageFocusPlayer.pos)})
               </strong>
+              <span style="font-size:12px; color:var(--text-secondary);">${esc(getPlayerSummaryLine(stageFocusPlayer))}</span>
             </div>
-            <button class="seg-btn active" data-clear-stage-player="1">← Back to Live Field</button>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <button class="seg-btn" data-open-player="${esc(stageFocusPlayer.id)}">Full Profile</button>
+              <button class="seg-btn active" data-set-stage-player="">← Live Game</button>
+            </div>
           </div>
           ${FC.renderPlayerAnalyticsChart(stageFocusPlayer, {
             theme: state.prefs.theme,
-            arenaStyle,
             filter: state.visFilter,
             selectedEventId: state.visSelectedEventId,
           })}
@@ -475,8 +456,6 @@ window.FantasyCast = window.FantasyCast || {};
           ${FC.renderArenaVisualizer(game, {
             overridePlay: displayPlay,
             nonce: state.animNonce,
-            arenaStyle,
-            animIntensity,
             theme: state.prefs.theme,
           })}
         </div>
@@ -486,48 +465,11 @@ window.FantasyCast = window.FantasyCast || {};
       <div class="cast-layout">
         <!-- LEFT MAIN STAGE -->
         <div class="cast-main-col">
-          <!-- HERO LIVE ANIMATED CAST -->
           <section class="panel hero-cast-card">
             ${scoreboardHtml}
-
-            <!-- CUSTOMIZABLE VISUALS & PLAYER FILM BAR -->
-            <div class="stage-visual-bar">
-              <div class="stage-visual-group">
-                <span class="stage-label">STAGE</span>
-                <select class="stage-select" id="stagePlayerSelect" title="Switch between live play field and individual player X's & O's / WR Catch+YAC+Drop map">
-                  <option value="">Live Play Visualizer</option>
-                  ${game.players.map((pl) => `
-                    <option value="${esc(pl.id)}" ${stageFocusPlayer && stageFocusPlayer.id === pl.id ? 'selected' : ''}>
-                      Player Visual: ${esc(pl.name)} (${esc(pl.pos)}, ${esc(pl.teamAbbr)})
-                    </option>
-                  `).join('')}
-                </select>
-              </div>
-              <div class="stage-visual-group">
-                <span class="stage-label">FIELD</span>
-                <div class="filter-seg">
-                  <button class="seg-btn ${arenaStyle === 'analytic' ? 'active' : ''}" data-set-arena-style="analytic" title="Clean matte tactical view">Analytic</button>
-                  <button class="seg-btn ${arenaStyle === 'chalkboard' ? 'active' : ''}" data-set-arena-style="chalkboard" title="Coach's X & O schematic">X &amp; O</button>
-                  <button class="seg-btn ${arenaStyle === 'broadcast' ? 'active' : ''}" data-set-arena-style="broadcast" title="ESPN broadcast graphics">Broadcast</button>
-                </div>
-                <span class="stage-label" style="margin-left:4px;">BAR</span>
-                <div class="filter-seg">
-                  <button class="seg-btn ${sbStyle === 'minimal' ? 'active' : ''}" data-set-sb-style="minimal">Minimal</button>
-                  <button class="seg-btn ${sbStyle === 'compact' ? 'active' : ''}" data-set-sb-style="compact">Compact</button>
-                  <button class="seg-btn ${sbStyle === 'broadcast' ? 'active' : ''}" data-set-sb-style="broadcast">Banner</button>
-                </div>
-                <span class="stage-label" style="margin-left:4px;">MOTION</span>
-                <div class="filter-seg">
-                  <button class="seg-btn ${animIntensity === 'subtle' ? 'active' : ''}" data-set-anim="subtle">Subtle</button>
-                  <button class="seg-btn ${animIntensity === 'full' ? 'active' : ''}" data-set-anim="full">Full</button>
-                  <button class="seg-btn ${animIntensity === 'static' ? 'active' : ''}" data-set-anim="static">Static</button>
-                </div>
-              </div>
-            </div>
-
+            ${playerStripHtml}
             ${stageContentHtml}
 
-            <!-- LATEST PLAY TICKER + REPLAY BUTTON -->
             <div class="latest-play-strip">
               <div class="latest-play-left">
                 <span class="play-result-chip ${displayPlay && displayPlay.isScore ? 'score' : displayPlay && (displayPlay.result === 'sack' || displayPlay.result === 'interception' || displayPlay.result === 'loss') ? 'negative' : ''}">
@@ -538,7 +480,7 @@ window.FantasyCast = window.FantasyCast || {};
                 </span>
               </div>
               <div class="latest-play-actions">
-                <button class="btn-replay" id="replayAnimBtn" title="Replay this play's field animation">
+                <button class="btn-replay" id="replayAnimBtn" title="Replay play diagram">
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
                   Replay
                 </button>
@@ -548,21 +490,21 @@ window.FantasyCast = window.FantasyCast || {};
             ${driveBarHtml}
           </section>
 
-          <!-- CUSTOMIZABLE GAME PLAYER STATS PANEL -->
+          <!-- CUSTOMIZABLE GAME PLAYER STATS -->
           <section class="panel">
             <div class="panel-header">
               <div class="panel-title">
-                <span>Live Player Stats</span>
-                <span class="panel-subtitle">${esc(game.away.abbr)} @ ${esc(game.home.abbr)} • Click any player for Spotlight</span>
+                <span>Player Metrics</span>
+                <span class="panel-subtitle">${esc(game.away.abbr)} @ ${esc(game.home.abbr)} • Click row for Shot / Route Map</span>
               </div>
-              <button class="seg-btn" data-open-customize="columns">⚙ Customize Columns</button>
+              <button class="seg-btn" data-open-customize="columns">⚙ Columns</button>
             </div>
             <div class="table-toolbar">
               <div class="filter-seg">
                 <button class="seg-btn ${state.castPlayerFilter === 'all' ? 'active' : ''}" data-cast-player-filter="all">All (${game.players.length})</button>
                 <button class="seg-btn ${state.castPlayerFilter === 'away' ? 'active' : ''}" data-cast-player-filter="away">${esc(game.away.abbr)}</button>
                 <button class="seg-btn ${state.castPlayerFilter === 'home' ? 'active' : ''}" data-cast-player-filter="home">${esc(game.home.abbr)}</button>
-                <button class="seg-btn ${state.castPlayerFilter === 'watched' ? 'active' : ''}" data-cast-player-filter="watched">★ Watched</button>
+                <button class="seg-btn ${state.castPlayerFilter === 'watched' ? 'active' : ''}" data-cast-player-filter="watched">★ Starred</button>
               </div>
               <input class="search-input" type="search" placeholder="Filter player or pos..." value="${esc(state.playerSearch)}" id="castPlayerSearchInput" />
             </div>
@@ -572,9 +514,9 @@ window.FantasyCast = window.FantasyCast || {};
 
         <!-- RIGHT SIDEBAR -->
         <div class="cast-side-col">
-          ${renderWatchlistPanelHtml(state)}
+          ${renderFavoritesPanelHtml(state)}
 
-          <!-- TEAM STATS COMPARISON -->
+          <!-- TEAM STATS & WIN PROBABILITY -->
           <section class="panel">
             <div class="panel-header">
               <div class="panel-title">
@@ -591,7 +533,7 @@ window.FantasyCast = window.FantasyCast || {};
             <div class="panel-header">
               <div class="panel-title">
                 <span>Play-by-Play</span>
-                <span class="panel-subtitle">Click play to animate</span>
+                <span class="panel-subtitle">Click play to view</span>
               </div>
               <div class="filter-seg">
                 <button class="seg-btn ${state.pbpFilter === 'all' ? 'active' : ''}" data-pbp-filter="all">All</button>
@@ -603,16 +545,13 @@ window.FantasyCast = window.FantasyCast || {};
               ${pbpList.length ? pbpList.map((pl, idx) => {
                 const isWatched = watchedSet.has(pl.primaryPlayerId) || watchedSet.has(pl.secondaryPlayerId);
                 const teamCol = pl.teamSide === 'away' ? game.away.color : game.home.color;
-                const fptsBadge = pl.fptsAwarded && pl.fptsAwarded.length && pl.fptsAwarded[0].delta !== 0
-                  ? `<span class="pbp-fpts-pill ${pl.fptsAwarded[0].delta < 0 ? 'neg' : ''}">${pl.fptsAwarded[0].delta > 0 ? '+' : ''}${pl.fptsAwarded[0].delta.toFixed(1)} FPTS</span>`
-                  : '';
                 return `
                   <div class="pbp-item ${idx === 0 ? 'is-new' : ''} ${isWatched ? 'is-watched' : ''} ${pl.isScore ? 'is-score' : ''}" data-replay-play="${pl.id}">
                     <div class="pbp-clock tabular">${esc(pl.clock)}</div>
                     <div class="pbp-body">
                       <div class="pbp-top-line">
                         <span class="pbp-team-tag" style="background:${teamCol}">${esc(pl.teamAbbr)}</span>
-                        ${fptsBadge}
+                        <span style="font-size:10.5px; font-family:var(--font-mono); color:var(--text-muted);">${esc(pl.headline)}</span>
                       </div>
                       <div class="pbp-text">${esc(pl.description)}</div>
                     </div>
@@ -626,7 +565,7 @@ window.FantasyCast = window.FantasyCast || {};
     `;
   }
 
-  // ==================== MULTI-CAST REDZONE GRID VIEW ====================
+  // ==================== MULTI-CAST GRID VIEW ====================
   function renderMultiCastView(state) {
     const games = state.games.filter((g) => {
       if (!state.prefs.activeSports.includes(g.sport)) return false;
@@ -639,12 +578,10 @@ window.FantasyCast = window.FantasyCast || {};
     return `
       <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
         <div>
-          <h2 style="font-family:var(--font-display); font-size:22px; letter-spacing:0.05em; text-transform:uppercase;">Multi-Cast RedZone Grid</h2>
-          <p style="font-size:12px; color:var(--text-secondary);">Watch live animated plays unfold simultaneously across all active sports & matchups.</p>
+          <h2 style="font-family:var(--font-display); font-size:22px; letter-spacing:0.05em; text-transform:uppercase;">Multi-Cast Grid</h2>
+          <p style="font-size:12px; color:var(--text-secondary);">Monitor multiple live arenas simultaneously across Pro &amp; College sports.</p>
         </div>
-        <div class="filter-seg">
-          <button class="seg-btn active" data-open-customize="teams">⚙ Select Active Sports</button>
-        </div>
+        <button class="seg-btn active" data-open-customize="teams">⚙ Active Sports</button>
       </div>
       <div class="multicast-grid">
         ${games.map((g) => {
@@ -655,17 +592,17 @@ window.FantasyCast = window.FantasyCast || {};
               <div class="mini-cast-header">
                 <div class="mini-score-line">
                   <span class="scorebug-sport-tag">${g.sport}</span>
-                  <span style="color:${g.away.color === '#0E2240' ? '#93c5fd' : '#fff'}">${esc(g.away.abbr)} ${g.away.score}</span>
+                  <span>${esc(g.away.abbr)} ${g.away.score}</span>
                   <span style="color:var(--text-muted); font-size:13px;">@</span>
-                  <span style="color:${g.home.color === '#0E2240' ? '#93c5fd' : '#fff'}">${esc(g.home.abbr)} ${g.home.score}</span>
+                  <span>${esc(g.home.abbr)} ${g.home.score}</span>
                 </div>
                 <div style="display:flex; align-items:center; gap:8px;">
                   ${rz ? `<span class="scorebug-rz">RED ZONE</span>` : `<span style="font-family:var(--font-mono); font-size:11px; color:var(--text-secondary);">${esc(FC.formatClock(g))}</span>`}
-                  <button class="seg-btn active" data-focus-cast="${g.id}">Full Cast →</button>
+                  <button class="seg-btn active" data-focus-cast="${g.id}">Open →</button>
                 </div>
               </div>
               <div class="field-stage-wrap" style="padding:8px 10px;">
-                ${FC.renderArenaVisualizer(g, { compact: true, nonce: state.animNonce, arenaStyle: state.prefs.arenaStyle, animIntensity: state.prefs.animIntensity, theme: state.prefs.theme })}
+                ${FC.renderArenaVisualizer(g, { compact: true, nonce: state.animNonce, theme: state.prefs.theme })}
               </div>
               <div class="latest-play-strip" style="padding:8px 12px;">
                 <span class="latest-play-desc" style="font-size:12px;">${esc(g.lastPlay ? g.lastPlay.description : 'Live')}</span>
@@ -677,7 +614,7 @@ window.FantasyCast = window.FantasyCast || {};
     `;
   }
 
-  // ==================== FULL PLAYER STATS BOARD VIEW ====================
+  // ==================== FULL PLAYER STATS BOARD ====================
   function renderPlayerBoardView(state) {
     const sport = state.boardSport;
     const allPlayers = [];
@@ -686,9 +623,7 @@ window.FantasyCast = window.FantasyCast || {};
     });
 
     let filtered = allPlayers;
-    if (state.boardWatchedOnly) {
-      filtered = filtered.filter((p) => state.prefs.watchedPlayerIds.includes(p.id));
-    }
+    if (state.boardWatchedOnly) filtered = filtered.filter((p) => state.prefs.watchedPlayerIds.includes(p.id));
     if (state.playerSearch.trim()) {
       const q = state.playerSearch.toLowerCase();
       filtered = filtered.filter((p) => p.name.toLowerCase().includes(q) || p.teamAbbr.toLowerCase().includes(q) || p.pos.toLowerCase().includes(q));
@@ -698,17 +633,17 @@ window.FantasyCast = window.FantasyCast || {};
       <section class="panel">
         <div class="panel-header">
           <div class="panel-title">
-            <span>Customizable Player Stats Board</span>
-            <span class="panel-subtitle">Sort by any stat • Star players for live FantasyCast alerts</span>
+            <span>Player Metrics Board</span>
+            <span class="panel-subtitle">Sort by any advanced metric • Click any player for Shot / Route Charts</span>
           </div>
-          <button class="seg-btn active" data-open-customize="columns">⚙ Choose Stat Columns</button>
+          <button class="seg-btn active" data-open-customize="columns">⚙ Columns</button>
         </div>
         <div class="table-toolbar">
           <div class="filter-seg">
             ${Object.keys(FC.SPORTS).map((sp) => `
               <button class="seg-btn ${sport === sp ? 'active' : ''}" data-board-sport="${sp}">${FC.SPORTS[sp].icon} ${sp}</button>
             `).join('')}
-            <button class="seg-btn ${state.boardWatchedOnly ? 'active' : ''}" data-toggle-board-watched="1">★ Watched Only</button>
+            <button class="seg-btn ${state.boardWatchedOnly ? 'active' : ''}" data-toggle-board-watched="1">★ Starred Only</button>
           </div>
           <input class="search-input" type="search" placeholder="Search player, team, pos..." value="${esc(state.playerSearch)}" id="boardPlayerSearchInput" />
         </div>
@@ -717,7 +652,7 @@ window.FantasyCast = window.FantasyCast || {};
     `;
   }
 
-  // ==================== TEAM STATS CENTER VIEW ====================
+  // ==================== TEAM STATS CENTER ====================
   function renderTeamsCenterView(state) {
     const teamCards = [];
     state.games.forEach((g) => {
@@ -738,13 +673,13 @@ window.FantasyCast = window.FantasyCast || {};
     return `
       <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
         <div>
-          <h2 style="font-family:var(--font-display); font-size:22px; letter-spacing:0.05em; text-transform:uppercase;">Live Team Stats Center</h2>
-          <p style="font-size:12px; color:var(--text-secondary);">Track customized live team metrics across every active matchup.</p>
+          <h2 style="font-family:var(--font-display); font-size:22px; letter-spacing:0.05em; text-transform:uppercase;">Team Stats Center</h2>
+          <p style="font-size:12px; color:var(--text-secondary);">Track customized live team metrics across every Pro &amp; College matchup.</p>
         </div>
         <div class="filter-seg">
           <button class="seg-btn ${!state.teamsFollowedOnly ? 'active' : ''}" data-teams-filter="all">All Teams</button>
-          <button class="seg-btn ${state.teamsFollowedOnly ? 'active' : ''}" data-teams-filter="followed">★ Followed Teams</button>
-          <button class="seg-btn" data-open-customize="columns">⚙ Customize Team Metrics</button>
+          <button class="seg-btn ${state.teamsFollowedOnly ? 'active' : ''}" data-teams-filter="followed">★ Followed</button>
+          <button class="seg-btn" data-open-customize="columns">⚙ Team Metrics</button>
         </div>
       </div>
 
@@ -753,12 +688,11 @@ window.FantasyCast = window.FantasyCast || {};
           const schema = FC.TEAM_STAT_SCHEMAS[game.sport] || [];
           const enabled = state.prefs.teamMetrics[game.sport] || schema.filter((m) => m.defaultOn).map((m) => m.key);
           const metrics = schema.filter((m) => enabled.includes(m.key));
-
           return `
             <article class="panel team-focus-card" style="border-top:3px solid ${team.color}">
               <div class="team-focus-top">
                 <div style="display:flex; align-items:center; gap:10px;">
-                  <div class="team-badge" style="background:${team.color}; width:38px; height:38px; font-size:16px;">${esc(team.abbr)}</div>
+                  <div class="team-badge" style="background:${team.color}; width:36px; height:36px; font-size:15px;">${esc(team.abbr)}</div>
                   <div>
                     <div style="font-family:var(--font-display); font-size:19px; font-weight:800; line-height:1.05;">${esc(team.city)} ${esc(team.name)}</div>
                     <div style="font-size:11px; color:var(--text-secondary);">${esc(game.sport)} • ${esc(team.record)} • ${side === 'away' ? '@' : 'vs'} ${esc(opp.abbr)} (${team.score}-${opp.score})</div>
@@ -769,7 +703,6 @@ window.FantasyCast = window.FantasyCast || {};
                   <button class="seg-btn active" data-focus-cast="${game.id}">Watch →</button>
                 </div>
               </div>
-
               <div class="team-stat-grid">
                 ${metrics.map((m) => `
                   <div class="team-kpi">
@@ -780,12 +713,12 @@ window.FantasyCast = window.FantasyCast || {};
               </div>
             </article>
           `;
-        }).join('') : `<div class="panel empty-state">No followed teams match the current sport filter.</div>`}
+        }).join('') : `<div class="panel empty-state">No followed teams match the current filter.</div>`}
       </div>
     `;
   }
 
-  // ==================== PLAYER SPOTLIGHT SLIDE-OVER DRAWER ====================
+  // ==================== PLAYER ANALYTICS SPOTLIGHT DRAWER ====================
   FC.renderSpotlight = function (state) {
     const backdrop = document.getElementById('spotlightBackdrop');
     const drawer = document.getElementById('spotlightDrawer');
@@ -807,10 +740,10 @@ window.FantasyCast = window.FantasyCast || {};
 
     backdrop.classList.remove('hidden');
     drawer.innerHTML = `
-      <div class="spotlight-hero" style="background:linear-gradient(135deg, ${hexToRgba(color, 0.35)}, rgba(15,20,30,0.96));">
+      <div class="spotlight-hero">
         <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:12px;">
           <div style="display:flex; align-items:center; gap:12px;">
-            <div class="team-badge" style="background:${color}; width:52px; height:52px; font-size:22px;">#${esc(player.num)}</div>
+            <div class="team-badge" style="background:${color}; width:48px; height:48px; font-size:20px;">#${esc(player.num)}</div>
             <div>
               <div style="font-family:var(--font-display); font-size:26px; font-weight:800; line-height:1;">${esc(player.name)}</div>
               <div style="font-size:12px; color:var(--text-secondary); margin-top:3px;">${esc(player.teamAbbr)} • ${esc(player.pos)} • ${esc(player.sport)} (${esc(game.away.abbr)} ${game.away.score} - ${game.home.score} ${esc(game.home.abbr)})</div>
@@ -819,22 +752,18 @@ window.FantasyCast = window.FantasyCast || {};
           <button class="close-icon-btn" id="closeSpotlightBtn" aria-label="Close">✕</button>
         </div>
 
-        <div style="display:flex; align-items:center; gap:8px; margin-top:14px;">
+        <div style="display:flex; align-items:center; gap:8px; margin-top:14px; flex-wrap:wrap;">
           <button class="ctrl-btn ${isWatched ? 'ctrl-btn-highlight' : ''}" data-toggle-watch-player="${player.id}">
-            ${starIcon(isWatched)} ${isWatched ? 'Watching in My Cast' : 'Add to My Watchlist'}
+            ${starIcon(isWatched)} ${isWatched ? 'Starred Favorite' : 'Star Favorite Player'}
           </button>
-          <button class="ctrl-btn ctrl-btn-accent" data-focus-cast="${game.id}">Open Live Field →</button>
+          <button class="ctrl-btn ctrl-btn-accent" data-stage-fav-player="${game.id}:${player.id}">Pin Chart on Main Stage →</button>
         </div>
       </div>
 
       <div class="spotlight-kpis">
-        <div class="team-kpi" style="border-color:rgba(56,189,248,0.45); background:rgba(56,189,248,0.08);">
-          <div class="team-kpi-val tabular" style="color:#38bdf8; font-size:22px;">${player.stats.fpts.toFixed(1)}</div>
-          <div class="team-kpi-lbl">Live Fantasy Pts</div>
-        </div>
-        ${schema.filter((c) => c.key !== 'fpts').slice(0, 5).map((c) => `
-          <div class="team-kpi">
-            <div class="team-kpi-val tabular">${esc(c.fmt(player.stats[c.key] || 0))}</div>
+        ${schema.slice(0, 6).map((c, idx) => `
+          <div class="team-kpi" style="${idx === 0 ? 'border-color:var(--accent-brand);' : ''}">
+            <div class="team-kpi-val tabular" style="${idx === 0 ? 'color:var(--accent-brand); font-size:20px;' : ''}">${esc(c.fmt(player.stats[c.key] || 0))}</div>
             <div class="team-kpi-lbl">${esc(c.label)}</div>
           </div>
         `).join('')}
@@ -843,29 +772,21 @@ window.FantasyCast = window.FantasyCast || {};
       <div style="padding:0 20px 16px;">
         <div class="section-label">
           ${FC.getBaseSport(player.sport) === 'football'
-            ? 'Advanced Route Map: Targets, Drops (✕), Catch Spot (●), YAC Run & Tackle (■)'
+            ? 'Route Map: Targets, Drops (✕), Catch Spot (●), YAC Run & Tackle (■)'
             : FC.getBaseSport(player.sport) === 'basketball'
-              ? 'Advanced X & O Shot Chart & Efficiency Splits'
-              : 'Advanced Player Spatial Visual Chart'}
+              ? 'Regulation Half-Court X & O Shot Chart & Efficiency Splits'
+              : 'Player Spatial Chart'}
         </div>
         ${FC.renderPlayerAnalyticsChart(player, {
           theme: state.prefs.theme,
-          arenaStyle: state.prefs.arenaStyle,
           filter: state.visFilter,
           selectedEventId: state.visSelectedEventId,
         })}
       </div>
 
-      <div style="padding:0 20px 16px;">
-        <div class="section-label">Live Fantasy Point Momentum</div>
-        <div style="background:var(--bg-surface-2); border:1px solid var(--border-subtle); border-radius:10px; padding:10px 12px;">
-          ${FC.renderPlayerSparkline(player, color)}
-        </div>
-      </div>
-
       <div style="padding:0 20px 20px; flex:1;">
-        <div class="section-label">Player Live Play Log (${player.plays.length})</div>
-        <div class="panel" style="border-radius:10px;">
+        <div class="section-label">Player Play Log (${player.plays.length})</div>
+        <div class="panel" style="border-radius:8px;">
           ${player.plays.length ? player.plays.map((pl) => `
             <div class="pbp-item" data-replay-play="${pl.id}" data-focus-cast="${game.id}">
               <div class="pbp-clock tabular">${esc(pl.clock)}</div>
@@ -873,7 +794,7 @@ window.FantasyCast = window.FantasyCast || {};
                 <div class="pbp-text">${esc(pl.description)}</div>
               </div>
             </div>
-          `).join('') : `<div class="empty-state">Waiting for live plays involving ${esc(player.name)}...</div>`}
+          `).join('') : `<div class="empty-state">Click any play in the game feed or wait for live activity involving ${esc(player.name)}.</div>`}
         </div>
       </div>
     `;
@@ -925,7 +846,7 @@ window.FantasyCast = window.FantasyCast || {};
                   <span class="player-avatar-chip" style="background:${col}">${esc(p.teamAbbr)}</span>
                   <div class="player-info-stack">
                     <span class="player-name">${esc(p.name)}</span>
-                    <span class="player-meta">${esc(p.sport)} • ${esc(p.pos)} • ${p.stats.fpts.toFixed(1)} FPTS</span>
+                    <span class="player-meta">${esc(p.sport)} • ${esc(p.pos)} • ${esc(getPlayerSummaryLine(p))}</span>
                   </div>
                 </div>
                 <span style="color:${picked ? 'var(--accent-gold)' : 'var(--text-muted)'}">${starIcon(picked)}</span>
@@ -942,7 +863,7 @@ window.FantasyCast = window.FantasyCast || {};
       });
 
       bodyHtml = `
-        <div class="section-label">Active Sports in Your Cast</div>
+        <div class="section-label">Active Sports</div>
         <div class="chip-grid" style="margin-bottom:18px;">
           ${Object.values(FC.SPORTS).map((sp) => {
             const on = state.prefs.activeSports.includes(sp.id);
@@ -956,7 +877,7 @@ window.FantasyCast = window.FantasyCast || {};
           }).join('')}
         </div>
 
-        <div class="section-label">Followed Teams Across Sports</div>
+        <div class="section-label">Followed Teams</div>
         <div class="picker-grid">
           ${teams.map(({ team, sport }) => {
             const picked = state.prefs.watchedTeamAbbrs.includes(team.abbr);
@@ -985,11 +906,11 @@ window.FantasyCast = window.FantasyCast || {};
       bodyHtml = `
         <div class="filter-seg" style="margin-bottom:16px;">
           ${Object.keys(FC.SPORTS).map((k) => `
-            <button class="seg-btn ${sp === k ? 'active' : ''}" data-custom-col-sport="${k}">${FC.SPORTS[k].icon} ${k} Stats</button>
+            <button class="seg-btn ${sp === k ? 'active' : ''}" data-custom-col-sport="${k}">${FC.SPORTS[k].icon} ${k}</button>
           `).join('')}
         </div>
 
-        <div class="section-label">${sp} Player Stat Columns (Toggle Visible Columns)</div>
+        <div class="section-label">${sp} Player Stat Columns</div>
         <div class="chip-grid" style="margin-bottom:20px;">
           ${pSchema.map((c) => {
             const on = pOn.includes(c.key);
@@ -1003,7 +924,7 @@ window.FantasyCast = window.FantasyCast || {};
           }).join('')}
         </div>
 
-        <div class="section-label">${sp} Team Comparison Metrics (Toggle Visible Bars & KPIs)</div>
+        <div class="section-label">${sp} Team Comparison Metrics</div>
         <div class="chip-grid">
           ${tSchema.map((m) => {
             const on = tOn.includes(m.key);
@@ -1028,51 +949,14 @@ window.FantasyCast = window.FantasyCast || {};
           `).join('')}
         </div>
 
-        <div class="section-label">Field / Arena Visual Style (Dial Down Arcade Feel)</div>
-        <div class="chip-grid" style="margin-bottom:18px;">
-          ${FC.VISUAL_PRESETS.arenaStyle.map((opt) => `
-            <button class="toggle-chip ${state.prefs.arenaStyle === opt.id ? 'selected' : ''}" data-set-arena-style="${opt.id}">
-              <span>${esc(opt.name)}</span>
-            </button>
-          `).join('')}
-        </div>
-
-        <div class="section-label">Main Scoreboard Style &amp; Animation Motion</div>
-        <div class="chip-grid" style="margin-bottom:18px;">
-          ${FC.VISUAL_PRESETS.scoreboardStyle.map((opt) => `
-            <button class="toggle-chip ${state.prefs.scoreboardStyle === opt.id ? 'selected' : ''}" data-set-sb-style="${opt.id}">
-              <span>Bar: ${esc(opt.name)}</span>
-            </button>
-          `).join('')}
-          ${FC.VISUAL_PRESETS.animIntensity.map((opt) => `
-            <button class="toggle-chip ${state.prefs.animIntensity === opt.id ? 'selected-gold' : ''}" data-set-anim="${opt.id}">
-              <span>Motion: ${esc(opt.name)}</span>
-            </button>
-          `).join('')}
-        </div>
-
-        <div class="section-label">Football Fantasy Scoring Format (NFL &amp; NCAAF)</div>
-        <div class="chip-grid" style="margin-bottom:20px;">
-          ${Object.values(FC.SCORING_FORMATS).map((fmt) => `
-            <button class="toggle-chip ${state.prefs.scoringFormat === fmt.id ? 'selected-gold' : ''}" data-set-scoring="${fmt.id}">
-              <span>${esc(fmt.label)}</span>
-              <span style="opacity:0.75; font-size:11px;">(${fmt.recPts} pt/rec)</span>
-            </button>
-          `).join('')}
-        </div>
-
-        <div class="section-label">Live Alerts & Broadcast Behavior</div>
+        <div class="section-label">Live Alerts</div>
         <div class="chip-grid">
           <button class="toggle-chip ${state.prefs.alertsEnabled ? 'selected' : ''}" data-toggle-pref="alertsEnabled">
-            <span>Watched Player Live Scoring Popups</span>
+            <span>Starred Player Big-Play Alerts</span>
             <span>${state.prefs.alertsEnabled ? 'ON' : 'OFF'}</span>
           </button>
-          <button class="toggle-chip ${state.prefs.redZoneAlerts ? 'selected' : ''}" data-toggle-pref="redZoneAlerts">
-            <span>NFL Red Zone Alerts</span>
-            <span>${state.prefs.redZoneAlerts ? 'ON' : 'OFF'}</span>
-          </button>
           <button class="toggle-chip ${state.prefs.autoSwitchBigPlay ? 'selected' : ''}" data-toggle-pref="autoSwitchBigPlay">
-            <span>RedZone Auto-Jump on Watched TD / HR / Goal</span>
+            <span>Auto-Jump on Starred Player Scoring Play</span>
             <span>${state.prefs.autoSwitchBigPlay ? 'ON' : 'OFF'}</span>
           </button>
         </div>
@@ -1082,16 +966,16 @@ window.FantasyCast = window.FantasyCast || {};
     modal.innerHTML = `
       <div class="modal-header">
         <div>
-          <h3 style="font-family:var(--font-display); font-size:21px; letter-spacing:0.05em; text-transform:uppercase;">Customize Your FantasyCast</h3>
-          <div style="font-size:12px; color:var(--text-secondary);">Personalize players, teams, sports, stat columns & scoring rules — saved automatically.</div>
+          <h3 style="font-family:var(--font-display); font-size:21px; letter-spacing:0.05em; text-transform:uppercase;">Customize PulseCast</h3>
+          <div style="font-size:12px; color:var(--text-secondary);">Choose favorite players, teams, sports, stat columns &amp; UI theme — saved automatically.</div>
         </div>
         <button class="close-icon-btn" id="closeCustomizeBtn" aria-label="Close">✕</button>
       </div>
       <div class="modal-tabs">
-        <button class="modal-tab ${tab === 'players' ? 'active' : ''}" data-custom-tab="players">★ Watched Players (${state.prefs.watchedPlayerIds.length})</button>
-        <button class="modal-tab ${tab === 'teams' ? 'active' : ''}" data-custom-tab="teams">🛡 Sports & Teams (${state.prefs.watchedTeamAbbrs.length})</button>
-        <button class="modal-tab ${tab === 'columns' ? 'active' : ''}" data-custom-tab="columns">📊 Stat Columns & Metrics</button>
-        <button class="modal-tab ${tab === 'scoring' ? 'active' : ''}" data-custom-tab="scoring">⚡ Scoring & Alerts</button>
+        <button class="modal-tab ${tab === 'players' ? 'active' : ''}" data-custom-tab="players">★ Favorite Players (${state.prefs.watchedPlayerIds.length})</button>
+        <button class="modal-tab ${tab === 'teams' ? 'active' : ''}" data-custom-tab="teams">🛡 Sports &amp; Teams (${state.prefs.watchedTeamAbbrs.length})</button>
+        <button class="modal-tab ${tab === 'columns' ? 'active' : ''}" data-custom-tab="columns">📊 Stat Columns</button>
+        <button class="modal-tab ${tab === 'prefs' ? 'active' : ''}" data-custom-tab="prefs">🎨 Theme &amp; Alerts</button>
       </div>
       <div class="modal-body">${bodyHtml}</div>
       <div class="modal-footer">
@@ -1101,47 +985,24 @@ window.FantasyCast = window.FantasyCast || {};
     `;
   };
 
-  function renderLiveBannerHtml(state) {
-    if (state.dataSource !== 'live') return '';
-    const syncedStr = state.lastSyncedAt ? `Synced ${state.lastSyncedAt}` : 'Connecting to ESPN...';
-    const liveCount = state.games.filter((g) => g.status === 'LIVE').length;
-    const statusMsg = state.liveError
-      ? `Could not reach ESPN live feed (${esc(state.liveError)}).`
-      : state.liveLoading
-        ? 'Fetching live multi-sport scoreboards & boxscores from ESPN...'
-        : `<strong>LIVE ESPN FEED</strong> • ${state.games.length} real matchups loaded (${liveCount} in progress) • ${esc(syncedStr)} — click any game or play to animate.`;
-
-    return `
-      <div class="live-feed-banner">
-        <span>${statusMsg}</span>
-        <div style="display:flex; align-items:center; gap:6px;">
-          <button class="seg-btn active" data-refresh-live="1">↻ Refresh ESPN</button>
-          <button class="seg-btn" data-set-source="sim">Switch to Demo Sim</button>
-        </div>
-      </div>
-    `;
-  }
-
   // ==================== WORKSPACE ROUTER ====================
   FC.renderWorkspace = function (state) {
     const ws = document.getElementById('workspace');
-    const banner = renderLiveBannerHtml(state);
-    if (state.view === 'cast') ws.innerHTML = banner + renderCastView(state);
-    else if (state.view === 'multicast') ws.innerHTML = banner + renderMultiCastView(state);
-    else if (state.view === 'players') ws.innerHTML = banner + renderPlayerBoardView(state);
-    else if (state.view === 'teams') ws.innerHTML = banner + renderTeamsCenterView(state);
+    if (state.view === 'cast') ws.innerHTML = renderCastView(state);
+    else if (state.view === 'multicast') ws.innerHTML = renderMultiCastView(state);
+    else if (state.view === 'players') ws.innerHTML = renderPlayerBoardView(state);
+    else if (state.view === 'teams') ws.innerHTML = renderTeamsCenterView(state);
   };
 
-  FC.showToast = function (title, subtitle, delta, onClick) {
+  FC.showToast = function (title, subtitle, tag, onClick) {
     const stack = document.getElementById('toastStack');
     if (!stack) return;
     const card = document.createElement('div');
     card.className = 'toast-card';
-    const sign = delta > 0 ? '+' : '';
     card.innerHTML = `
-      <div class="toast-points ${delta < 0 ? 'neg' : ''}">${delta != null ? sign + delta.toFixed(1) : '⚡'}</div>
+      <div class="toast-points">${esc(tag || '★')}</div>
       <div style="min-width:0; flex:1;">
-        <div style="font-weight:700; font-size:12.5px; color:#fff;">${esc(title)}</div>
+        <div style="font-weight:700; font-size:12.5px;">${esc(title)}</div>
         <div style="font-size:11px; color:var(--text-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(subtitle)}</div>
       </div>
     `;
@@ -1153,6 +1014,6 @@ window.FantasyCast = window.FantasyCast || {};
       card.style.transform = 'translateX(20px)';
       card.style.transition = 'all 0.25s ease';
       setTimeout(() => card.remove(), 260);
-    }, 4200);
+    }, 4000);
   };
 })(window.FantasyCast);
