@@ -488,6 +488,7 @@ window.FantasyCast = window.FantasyCast || {};
         <div class="field-stage-wrap">
           ${FC.renderArenaVisualizer(game, {
             overridePlay: displayPlay,
+            isExplicitReplay: !!state.replayPlayId,
             nonce: state.animNonce,
             theme: state.prefs.theme,
           })}
