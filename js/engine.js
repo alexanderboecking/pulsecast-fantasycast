@@ -52,7 +52,7 @@ window.FantasyCast = window.FantasyCast || {};
   };
 
   FC.isNflRedZone = function (game) {
-    if (game.sport !== 'NFL') return false;
+    if (FC.getBaseSport(game.sport) !== 'football') return false;
     return game.possession === 'away' ? game.ballOn >= 80 : game.ballOn <= 20;
   };
 
@@ -60,23 +60,24 @@ window.FantasyCast = window.FantasyCast || {};
     if (game.isLiveApi && game.status !== 'LIVE') {
       return game.status === 'FINAL' ? 'FINAL BOXSCORE • CLICK ANY PLAY TO ANIMATE' : 'UPCOMING MATCHUP • ESPN SCHEDULE';
     }
-    if (game.sport === 'NFL') {
+    const base = FC.getBaseSport(game.sport);
+    if (base === 'football') {
       const ord = ['1ST', '2ND', '3RD', '4TH'][clamp(game.down - 1, 0, 3)];
       const distToGoal = game.possession === 'away' ? 100 - game.ballOn : game.ballOn;
       const toGo = game.yardsToGo >= distToGoal ? 'GOAL' : game.yardsToGo;
       const rz = FC.isNflRedZone(game) ? ' • RED ZONE' : '';
       return `${ord} & ${toGo} • ${FC.formatNflBallSpot(game)}${rz}`;
     }
-    if (game.sport === 'NBA') {
+    if (base === 'basketball') {
       const possTeam = game[game.possession].abbr;
       return `${possTeam} BALL • SHOT CLOCK :${game.shotClock < 10 ? '0' + game.shotClock : game.shotClock}`;
     }
-    if (game.sport === 'MLB') {
+    if (base === 'baseball') {
       const basesCount = game.bases.filter(Boolean).length;
       const baseText = basesCount === 3 ? 'BASES LOADED' : basesCount === 0 ? 'BASES EMPTY' : `${basesCount} ON BASE`;
       return `${game.balls}-${game.strikes} • ${game.outs} OUT${game.outs === 1 ? '' : 'S'} • ${baseText}`;
     }
-    if (game.sport === 'NHL') {
+    if (base === 'hockey') {
       const pp = game.powerPlay ? ` • ${game[game.powerPlay].abbr} POWER PLAY` : ' • 5v5 EVEN';
       return `${game[game.possession].abbr} ATTACK${pp}`;
     }
@@ -99,7 +100,8 @@ window.FantasyCast = window.FantasyCast || {};
 
   function updateWinProb(game) {
     const diff = game.home.score - game.away.score;
-    const scale = game.sport === 'NBA' ? 2.4 : game.sport === 'NFL' ? 3.2 : game.sport === 'MLB' ? 9.5 : 12;
+    const baseSport = FC.getBaseSport(game.sport);
+    const scale = baseSport === 'basketball' ? 2.4 : baseSport === 'football' ? 3.2 : baseSport === 'baseball' ? 9.5 : 12;
     const base = clamp(Math.round(50 + diff * scale + randInt(-3, 3)), 6, 94);
     game.winProbHome = base;
     game.winProbHistory.push(base);
@@ -231,9 +233,12 @@ window.FantasyCast = window.FantasyCast || {};
     if (kind === 'pass_complete' || kind === 'pass_big') {
       const rawYds = kind === 'pass_big' ? Math.max(distToGoal, randInt(24, 48)) : randInt(4, 24);
       const yards = Math.min(rawYds, distToGoal);
-      const airYds = Math.max(1, Math.round(yards * rand(0.55, 0.9)));
+      const airYds = Math.max(1, Math.round(yards * rand(0.45, 0.85)));
+      const yacYds = Math.max(0, yards - airYds);
+      const catchYard = clamp(fromYard + dir * airYds, 1, 99);
       const toYard = clamp(fromYard + dir * yards, 0, 100);
       const isTd = toYard === 0 || toYard === 100;
+      const route = pick(['Slant', 'Post', 'Out', 'Dig', 'Corner', 'Flat', 'Cross', 'Go']);
 
       qb.stats.passYds += yards;
       qb.stats.airYds += airYds;
@@ -241,6 +246,7 @@ window.FantasyCast = window.FantasyCast || {};
       rec.stats.tgt += 1;
       rec.stats.recYds += yards;
       rec.stats.airYds += airYds;
+      rec.stats.yac = (rec.stats.yac || 0) + yacYds;
       offTeam.stats.passYds += yards;
       offTeam.stats.totalYds += yards;
 
@@ -256,28 +262,57 @@ window.FantasyCast = window.FantasyCast || {};
       const isBig = yards >= 18 || isTd;
       play = {
         id: playId,
-        sport: 'NFL',
+        sport: game.sport,
         kind: 'pass',
         result: isTd ? 'touchdown' : 'complete',
         teamSide: side,
         teamAbbr: offTeam.abbr,
         clock: clockStr,
         yards,
+        airYds,
+        yacYds,
+        route,
         fromYard,
+        catchYard,
         toYard,
         qbY,
         targetY,
         yacY,
         headline: isTd ? `TOUCHDOWN! +${yards} YDS` : `+${yards} YDS • COMPLETE`,
         description: isTd
-          ? `TOUCHDOWN ${offTeam.name.toUpperCase()}! ${qb.name} hits ${rec.name} in stride for ${articleFor(yards)} ${yards}-yard score!`
-          : `${qb.name} connects with ${rec.name} for ${yards} yards${yards >= game.yardsToGo ? ' and a FIRST DOWN!' : '.'}`,
+          ? `TOUCHDOWN ${offTeam.name.toUpperCase()}! ${qb.name} hits ${rec.name} (${route}, +${airYds} air, +${yacYds} YAC) for ${articleFor(yards)} ${yards}-yard score!`
+          : `${qb.name} connects with ${rec.name} on a ${route} (+${airYds} air, +${yacYds} YAC) for ${yards} yards${yards >= game.yardsToGo ? ' — FIRST DOWN!' : '.'}`,
         primaryPlayerId: rec.id,
         secondaryPlayerId: qb.id,
         fptsAwarded: [],
         isScore: isTd,
         isBigPlay: isBig,
       };
+
+      // Record per-player spatial event (normalized left->right 0..100 for consistent player film map)
+      const normLos = side === 'away' ? fromYard : 100 - fromYard;
+      const normCatch = side === 'away' ? catchYard : 100 - catchYard;
+      const normEnd = side === 'away' ? toYard : 100 - toYard;
+      const visEv = {
+        id: playId + '-rec',
+        kind: 'target',
+        outcome: isTd ? 'td' : 'catch',
+        losYard: normLos,
+        catchYard: normCatch,
+        catchY: targetY,
+        endYard: normEnd,
+        endY: yacY,
+        airYds,
+        yacYds,
+        totalYds: yards,
+        route,
+        clock: clockStr,
+        desc: play.description,
+      };
+      rec.visualEvents = rec.visualEvents || [];
+      rec.visualEvents.unshift(visEv);
+      qb.visualEvents = qb.visualEvents || [];
+      qb.visualEvents.unshift(visEv);
 
       const dQb = applyFantasyDelta(qb, scoringFormat, play);
       const dRec = applyFantasyDelta(rec, scoringFormat, play);
@@ -319,7 +354,7 @@ window.FantasyCast = window.FantasyCast || {};
       const isBig = yards >= 14 || isTd;
       play = {
         id: playId,
-        sport: 'NFL',
+        sport: game.sport,
         kind: 'rush',
         result: isTd ? 'touchdown' : yards < 0 ? 'loss' : 'gain',
         teamSide: side,
@@ -344,6 +379,26 @@ window.FantasyCast = window.FantasyCast || {};
         isBigPlay: isBig,
       };
 
+      const normLos = side === 'away' ? fromYard : 100 - fromYard;
+      const normEnd = side === 'away' ? toYard : 100 - toYard;
+      runner.visualEvents = runner.visualEvents || [];
+      runner.visualEvents.unshift({
+        id: playId + '-rush',
+        kind: 'rush',
+        outcome: isTd ? 'td' : 'rush',
+        losYard: normLos,
+        catchYard: normLos,
+        catchY: qbY,
+        endYard: normEnd,
+        endY: yacY,
+        airYds: 0,
+        yacYds: yards,
+        totalYds: yards,
+        route: 'Rush',
+        clock: clockStr,
+        desc: play.description,
+      });
+
       const dRun = applyFantasyDelta(runner, scoringFormat, play);
       play.fptsAwarded = [{ playerId: runner.id, name: runner.name, delta: dRun }];
       game.drivePlays.push({ type: 'rush', yds: yards, text: `${runner.name.split(' ')[1]} rush ${yards >= 0 ? '+' : ''}${yards}`, result: isTd ? 'score' : yards < 0 ? 'loss' : 'gain', from: fromYard, to: toYard });
@@ -362,33 +417,65 @@ window.FantasyCast = window.FantasyCast || {};
     } else if (kind === 'pass_incomplete') {
       const airYds = randInt(7, 26);
       const aimYard = clamp(fromYard + dir * airYds, 2, 98);
+      const isDrop = Math.random() < 0.38;
+      const route = pick(['Slant', 'Post', 'Out', 'Dig', 'Corner', 'Go']);
       rec.stats.tgt += 1;
       rec.stats.airYds += airYds;
+      if (isDrop) rec.stats.drops = (rec.stats.drops || 0) + 1;
       qb.stats.airYds += airYds;
 
       play = {
         id: playId,
-        sport: 'NFL',
+        sport: game.sport,
         kind: 'pass',
         result: 'incomplete',
         teamSide: side,
         teamAbbr: offTeam.abbr,
         clock: clockStr,
         yards: 0,
+        airYds,
+        yacYds: 0,
+        route,
         fromYard,
+        catchYard: aimYard,
         toYard: aimYard,
         qbY,
         targetY,
         yacY: targetY,
-        headline: 'INCOMPLETE PASS',
-        description: `${qb.name} looks deep for ${rec.name}, broken up in tight coverage — incomplete.`,
+        headline: isDrop ? 'DROPPED PASS' : 'INCOMPLETE PASS',
+        description: isDrop
+          ? `${qb.name} hits ${rec.name} in the hands on a ${route} (+${airYds} air) — DROPPED!`
+          : `${qb.name} looks for ${rec.name} on a ${route} (+${airYds} air), broken up in tight coverage.`,
         primaryPlayerId: rec.id,
         secondaryPlayerId: qb.id,
         fptsAwarded: [],
         isScore: false,
         isBigPlay: false,
       };
-      game.drivePlays.push({ type: 'inc', yds: 0, text: `Incomplete → ${rec.name.split(' ')[1]}`, result: 'neutral', from: fromYard, to: fromYard });
+      const normLos = side === 'away' ? fromYard : 100 - fromYard;
+      const normTarget = side === 'away' ? aimYard : 100 - aimYard;
+      const incEv = {
+        id: playId + '-inc',
+        kind: 'target',
+        outcome: isDrop ? 'drop' : 'incomplete',
+        losYard: normLos,
+        catchYard: normTarget,
+        catchY: targetY,
+        endYard: normTarget,
+        endY: targetY,
+        airYds,
+        yacYds: 0,
+        totalYds: 0,
+        route,
+        clock: clockStr,
+        desc: play.description,
+      };
+      rec.visualEvents = rec.visualEvents || [];
+      rec.visualEvents.unshift(incEv);
+      qb.visualEvents = qb.visualEvents || [];
+      qb.visualEvents.unshift(incEv);
+
+      game.drivePlays.push({ type: 'inc', yds: 0, text: `${isDrop ? 'Drop' : 'Inc'} → ${rec.name.split(' ')[1]}`, result: isDrop ? 'loss' : 'neutral', from: fromYard, to: fromYard });
       game.down += 1;
     } else if (kind === 'sack') {
       const loss = randInt(5, 10);
@@ -502,9 +589,11 @@ window.FantasyCast = window.FantasyCast || {};
     const defender = pick(defPlayers);
 
     game.clockSec -= randInt(9, 19);
+    const maxPeriods = game.sport === 'NCAAM' ? 2 : 4;
+    const periodLen = game.sport === 'NCAAM' ? 1200 : 720;
     if (game.clockSec <= 0) {
-      game.period = game.period >= 4 ? 1 : game.period + 1;
-      game.clockSec = 720;
+      game.period = game.period >= maxPeriods ? 1 : game.period + 1;
+      game.clockSec = periodLen;
     }
     game.shotClock = randInt(5, 21);
 
@@ -564,9 +653,23 @@ window.FantasyCast = window.FantasyCast || {};
       game.shots.push({ x: fromX, y: fromY, made: true, teamSide: side, pts });
       if (game.shots.length > 18) game.shots.shift();
 
+      // Record per-player half-court shot chart event
+      shooter.visualEvents = shooter.visualEvents || [];
+      shooter.visualEvents.unshift({
+        id: playId + '-shot',
+        kind: 'shot',
+        made: true,
+        pts,
+        zone: pts === 3 ? (fromY < 30 || fromY > 70 ? 'Wing 3' : 'Top 3') : (kind === 'dunk' ? 'Paint / Rim' : 'Midrange'),
+        x: clamp(fromY, 8, 92),
+        y: clamp(pts === 3 ? randInt(44, 62) : kind === 'dunk' ? randInt(11, 20) : randInt(24, 40), 9, 70),
+        clock: clockStr,
+        desc: `MADE ${pts}PT (${kind === '3pt_made' ? '3-Pointer' : kind === 'dunk' ? 'Dunk' : 'Jumper'})`,
+      });
+
       play = {
         id: playId,
-        sport: 'NBA',
+        sport: game.sport,
         kind: kind === '3pt_made' ? '3pt' : kind === 'dunk' ? 'dunk' : 'drive',
         result: 'made',
         teamSide: side,
@@ -620,9 +723,22 @@ window.FantasyCast = window.FantasyCast || {};
       game.shots.push({ x: fromX, y: fromY, made: false, teamSide: side, pts: isThree ? 3 : 2 });
       if (game.shots.length > 18) game.shots.shift();
 
+      shooter.visualEvents = shooter.visualEvents || [];
+      shooter.visualEvents.unshift({
+        id: playId + '-miss',
+        kind: 'shot',
+        made: false,
+        pts: isThree ? 3 : 2,
+        zone: isThree ? '3PT Perimeter' : 'Mid / Paint',
+        x: clamp(fromY, 8, 92),
+        y: clamp(isThree ? randInt(44, 62) : randInt(16, 38), 9, 70),
+        clock: clockStr,
+        desc: `MISSED ${isThree ? '3PT' : '2PT'} attempt`,
+      });
+
       play = {
         id: playId,
-        sport: 'NBA',
+        sport: game.sport,
         kind: isBlock ? 'block' : 'miss',
         result: 'miss',
         teamSide: side,
@@ -1101,9 +1217,10 @@ window.FantasyCast = window.FantasyCast || {};
   // Main entry: simulate one play on a game
   FC.simulatePlay = function (game, scoringFormat, forceBigPlay) {
     let play;
-    if (game.sport === 'NFL') play = simulateNflPlay(game, scoringFormat, forceBigPlay);
-    else if (game.sport === 'NBA') play = simulateNbaPlay(game, scoringFormat, forceBigPlay);
-    else if (game.sport === 'MLB') play = simulateMlbPlay(game, scoringFormat, forceBigPlay);
+    const base = FC.getBaseSport(game.sport);
+    if (base === 'football') play = simulateNflPlay(game, scoringFormat, forceBigPlay);
+    else if (base === 'basketball') play = simulateNbaPlay(game, scoringFormat, forceBigPlay);
+    else if (base === 'baseball') play = simulateMlbPlay(game, scoringFormat, forceBigPlay);
     else play = simulateNhlPlay(game, scoringFormat, forceBigPlay);
 
     game.lastPlay = play;
