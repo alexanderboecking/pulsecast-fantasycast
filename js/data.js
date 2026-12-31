@@ -126,6 +126,21 @@ window.FantasyCast = window.FantasyCast || {};
     return (FC.SPORTS[sportId] && FC.SPORTS[sportId].baseSport) || 'football';
   };
 
+  // Regulation field width = 160 ft (53.33 yds).
+  // NFL hashes: 18.5 ft apart (70.75 ft from each sideline -> 44.2% and 55.8%)
+  // NCAA hashes: 40 ft apart (60 ft from each sideline -> 37.5% and 62.5%)
+  FC.getHashBounds = function (sportId) {
+    return sportId === 'NCAAF' ? { left: 37.5, right: 62.5 } : { left: 44.2, right: 55.8 };
+  };
+
+  // Authentic football rule: if previous play ended outside the hashes, ball is spotted on the nearest hash;
+  // if it ended between the hashes, it is spotted at that exact lateral position.
+  FC.clampToHashes = function (yPct, sportId) {
+    const h = FC.getHashBounds(sportId);
+    const val = typeof yPct === 'number' && !isNaN(yPct) ? yPct : 50;
+    return Math.round(Math.max(h.left, Math.min(h.right, val)) * 10) / 10;
+  };
+
   // Empirically calibrated Football Expected Points model: EP(down, yardsToGo, yardsToGoal)
   // Returns expected next-score value for the possessing offense (-1.8 near own goal line to +6.2 at opp 1)
   FC.calcExpectedPoints = function (down, yardsToGo, yardsToGoal) {
@@ -270,11 +285,14 @@ window.FantasyCast = window.FantasyCast || {};
 
       if (tgtCount > 0) {
         const avgYds = recCount > 0 ? Math.max(6, Math.round((player.stats.recYds || 40) / recCount)) : 12;
+        const hBounds = FC.getHashBounds(player.sport);
+        const hashSpots = [hBounds.left, 50, hBounds.right];
         for (let i = 0; i < Math.min(tgtCount, 9); i++) {
           const isCatch = i < recCount;
           const isDrop = !isCatch && (i - recCount) < dropCount;
           const isTd = isCatch && i === 0 && (player.stats.recTd || 0) > 0;
           const los = isTd ? Math.max(58, 100 - avgYds - 6) : 22 + ((seed + i * 17) % 52);
+          const losY = hashSpots[(seed + i) % hashSpots.length];
           const airYds = isTd ? Math.max(6, Math.round((100 - los) * 0.7)) : Math.max(3, Math.round(avgYds * (0.45 + ((seed + i * 7) % 40) / 100)));
           const yacYds = isCatch ? (isTd ? Math.max(0, 100 - (los + airYds)) : Math.max(1, avgYds - airYds + ((i % 3) * 2))) : 0;
           const catchYard = Math.min(99, los + airYds);
@@ -292,6 +310,7 @@ window.FantasyCast = window.FantasyCast || {};
             kind: 'target',
             outcome: isTd ? 'td' : isCatch ? 'catch' : isDrop ? 'drop' : 'incomplete',
             losYard: los,
+            losY,
             catchYard,
             catchY,
             endYard: isCatch ? endYard : catchYard,
@@ -326,9 +345,12 @@ window.FantasyCast = window.FantasyCast || {};
           { name: 'Right Guard', y: 66, side: 'right guard' },
           { name: 'Right End', y: 82, side: 'right end' },
         ];
+        const hBounds = FC.getHashBounds(player.sport);
+        const hashSpots = [hBounds.left, 50, hBounds.right];
         for (let i = 0; i < count; i++) {
           const isPass = player.pos === 'QB' && i < 5;
           const los = 24 + ((seed + i * 13) % 50);
+          const losY = hashSpots[(seed + i) % hashSpots.length];
           const gain = isPass ? 8 + ((seed + i * 9) % 24) : 4 + ((seed + i * 7) % 14);
           const isInc = isPass && i === 4;
           const isTd = i === 0 && (player.stats.td || 0) > 0;
@@ -345,6 +367,7 @@ window.FantasyCast = window.FantasyCast || {};
             kind: isPass ? 'target' : 'rush',
             outcome: isTd ? 'td' : isInc ? 'incomplete' : isPass ? 'catch' : 'rush',
             losYard: los,
+            losY,
             catchYard,
             catchY: ySpot,
             endYard: catchYard,
@@ -481,6 +504,7 @@ window.FantasyCast = window.FantasyCast || {};
         },
         possession: 'away',
         ballOn: 64,
+        ballY: 44.2,
         down: 2,
         yardsToGo: 7,
         firstDownLine: 71,
@@ -496,7 +520,7 @@ window.FantasyCast = window.FantasyCast || {};
         lastPlay: {
           id: 'init-nfl-1', sport: 'NFL', kind: 'pass', result: 'complete', teamSide: 'away', teamAbbr: 'BUF',
           clock: 'Q3 9:58', yards: 19, airYds: 12, yacYds: 7, fromYard: 45, catchYard: 57, toYard: 64,
-          qbY: 50, targetY: 24, yacY: 18, headline: '+19 YDS • COMPLETE',
+          qbY: 44.2, targetY: 24, yacY: 18, headline: '+19 YDS • COMPLETE',
           description: 'J. Allen pass short left to K. Shakir (+12 air, +7 YAC) to the KC 36.',
           primaryPlayerId: 'nfl-shakir', secondaryPlayerId: 'nfl-allen',
           isScore: false, isBigPlay: true,
@@ -533,6 +557,7 @@ window.FantasyCast = window.FantasyCast || {};
         },
         possession: 'home',
         ballOn: 28,
+        ballY: 37.5,
         down: 1,
         yardsToGo: 10,
         firstDownLine: 18,
@@ -546,7 +571,7 @@ window.FantasyCast = window.FantasyCast || {};
         lastPlay: {
           id: 'init-ncaaf-1', sport: 'NCAAF', kind: 'pass', result: 'complete', teamSide: 'home', teamAbbr: 'OSU',
           clock: 'Q3 8:04', yards: 24, airYds: 16, yacYds: 8, fromYard: 52, catchYard: 36, toYard: 28,
-          qbY: 50, targetY: 22, yacY: 16, headline: '+24 YDS • BIG PLAY',
+          qbY: 62.5, targetY: 22, yacY: 16, headline: '+24 YDS • BIG PLAY',
           description: 'W. Howard pass deep left to J. Smith (+16 air, +8 YAC) down to the Oregon 28.',
           primaryPlayerId: 'cfb-smith', secondaryPlayerId: 'cfb-howard',
           isScore: false, isBigPlay: true,
