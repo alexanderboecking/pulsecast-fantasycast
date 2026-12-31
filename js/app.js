@@ -54,7 +54,8 @@ window.FantasyCast = window.FantasyCast || {};
 
     prefs: loadPrefs(),
     activeGameId: 'nfl-buf-kc',
-    sportFilter: 'ALL',
+    levelFilter: 'ALL', // 'ALL' | 'PRO' | 'COLLEGE'
+    sportFilter: 'ALL', // 'ALL' | 'NFL' | 'NCAAF' | 'NBA' | 'NCAAM' | 'MLB' | 'NHL'
     view: 'cast', // 'cast' | 'multicast' | 'players' | 'teams'
     running: true,
     speed: 1,
@@ -212,8 +213,9 @@ window.FantasyCast = window.FantasyCast || {};
       state.liveGamesCache = fetched;
       if (state.dataSource === 'live') {
         state.games = fetched;
-        const stillExists = fetched.find((g) => g.id === state.activeGameId);
-        const chosen = stillExists || fetched[0];
+        const filtered = FC.getFilteredGames(state);
+        const stillExists = filtered.find((g) => g.id === state.activeGameId) || fetched.find((g) => g.id === state.activeGameId);
+        const chosen = stillExists || filtered[0] || fetched[0];
         state.activeGameId = chosen.id;
         state.replayPlayId = null;
         state.lastSyncedAt = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
@@ -478,16 +480,33 @@ window.FantasyCast = window.FantasyCast || {};
         return;
       }
 
-      // 5. Sport filter pills
+      // 5. Level filter (All | Pro | College) & League filter pills
+      const levelBtn = target.closest('[data-level-filter]');
+      if (levelBtn) {
+        const nextLevel = levelBtn.dataset.levelFilter || 'ALL';
+        state.levelFilter = nextLevel;
+        if (state.sportFilter !== 'ALL' && nextLevel !== 'ALL') {
+          const spInfo = FC.SPORTS[state.sportFilter];
+          if (!spInfo || spInfo.level !== nextLevel) {
+            state.sportFilter = 'ALL';
+          }
+        }
+        const matching = FC.getFilteredGames(state);
+        if (matching.length && !matching.some((g) => g.id === state.activeGameId)) {
+          state.activeGameId = matching[0].id;
+          state.stagePlayerMapId = null;
+          state.replayPlayId = null;
+          state.animNonce += 1;
+          if (matching[0].isLiveApi && !matching[0].summaryLoaded) hydrateLiveGame(matching[0]);
+        }
+        renderAll();
+        return;
+      }
+
       const sportPill = target.closest('[data-sport-filter]');
       if (sportPill) {
-        state.sportFilter = sportPill.dataset.sportFilter;
-        const matching = state.games.filter((g) => {
-          if (!state.prefs.activeSports.includes(g.sport)) return false;
-          if (state.sportFilter === 'PRO') return FC.SPORTS[g.sport]?.level === 'PRO';
-          if (state.sportFilter === 'COLLEGE') return FC.SPORTS[g.sport]?.level === 'COLLEGE';
-          return state.sportFilter === 'ALL' || g.sport === state.sportFilter;
-        });
+        state.sportFilter = sportPill.dataset.sportFilter || 'ALL';
+        const matching = FC.getFilteredGames(state);
         if (matching.length && !matching.some((g) => g.id === state.activeGameId)) {
           state.activeGameId = matching[0].id;
           state.stagePlayerMapId = null;
