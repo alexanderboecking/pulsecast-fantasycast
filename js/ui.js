@@ -791,9 +791,9 @@ window.FantasyCast = window.FantasyCast || {};
       <div style="padding:0 20px 16px;">
         <div class="section-label">
           ${FC.getBaseSport(player.sport) === 'football'
-            ? 'Route Map: Targets, Drops (✕), Catch Spot (●), YAC Run & Tackle (■)'
+            ? 'Route Map: Air Pass (┄), Catch Spot (○), YAC Arrow (▸) & Drops (✕)'
             : FC.getBaseSport(player.sport) === 'basketball'
-              ? 'Regulation Half-Court X & O Shot Chart & Efficiency Splits'
+              ? 'Half-Court X & O Shot Chart & Efficiency Splits'
               : 'Player Spatial Chart'}
         </div>
         ${FC.renderPlayerAnalyticsChart(player, {
