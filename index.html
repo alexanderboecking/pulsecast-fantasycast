@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulseCast — Live Multi-Sport FantasyCast</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;0,800;1,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- TOP MULTI-SPORT LIVE SCOREBUG TICKER -->
+    <header class="top-ticker-bar">
+      <div class="brand-lockup">
+        <div class="brand-pulse-dot" aria-hidden="true"></div>
+        <div class="brand-text">
+          <span class="brand-name">PULSE<span class="brand-accent">CAST</span></span>
+          <span class="brand-sub">LIVE FANTASYCAST</span>
+        </div>
+      </div>
+
+      <div class="sport-filter-pills" id="sportFilterPills" role="tablist" aria-label="Filter sports">
+        <!-- Populated dynamically -->
+      </div>
+
+      <div class="scorebug-strip" id="scorebugStrip" aria-label="Live games">
+        <!-- Populated dynamically -->
+      </div>
+
+      <div class="header-actions">
+        <button class="btn-customize" id="openCustomizeBtn" title="Customize players, teams, stats & scoring">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Customize</span>
+          <span class="badge-count" id="watchedCountBadge">0</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- BROADCAST CONTROL BAR -->
+    <div class="control-ribbon">
+      <div class="view-mode-tabs" id="viewModeTabs" role="tablist">
+        <button class="view-tab active" data-view="cast">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+          Live Cast
+        </button>
+        <button class="view-tab" data-view="multicast">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg>
+          Multi-Cast Grid
+        </button>
+        <button class="view-tab" data-view="players">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          Player Stats Board
+        </button>
+        <button class="view-tab" data-view="teams">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          Team Stats Center
+        </button>
+      </div>
+
+      <div class="sim-controls">
+        <div class="live-status-pill" id="liveStatusPill">
+          <span class="live-dot"></span>
+          <span id="liveStatusLabel">LIVE STREAM</span>
+        </div>
+
+        <div class="control-group">
+          <button class="ctrl-btn" id="playPauseBtn" title="Play / Pause live plays (Space)">
+            <svg id="playPauseIcon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+            <span id="playPauseText">Pause</span>
+          </button>
+
+          <button class="ctrl-btn ctrl-btn-accent" id="nextPlayBtn" title="Trigger next live play immediately (N)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"/><rect x="17" y="4" width="2" height="16"/></svg>
+            <span>Next Play</span>
+          </button>
+
+          <button class="ctrl-btn ctrl-btn-highlight" id="bigPlayBtn" title="Trigger a highlight / scoring play in active game (B)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <span>Big Play</span>
+          </button>
+        </div>
+
+        <div class="speed-selector" id="speedSelector" title="Simulation speed">
+          <button class="speed-btn" data-speed="0.5">0.5x</button>
+          <button class="speed-btn active" data-speed="1">1x</button>
+          <button class="speed-btn" data-speed="2">2x</button>
+          <button class="speed-btn" data-speed="4">4x</button>
+        </div>
+
+        <div class="scoring-pill" id="scoringPill" title="Click to change fantasy scoring format">
+          <span class="scoring-label">SCORING</span>
+          <span class="scoring-value" id="scoringValue">PPR</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- MAIN CONTENT WORKSPACE -->
+    <main class="workspace" id="workspace">
+      <!-- Dynamic view rendered here -->
+    </main>
+
+    <!-- TOAST ALERTS STACK (WATCHED PLAYER SCORING / RED ZONE ALERTS) -->
+    <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+    <!-- PLAYER SPOTLIGHT SLIDE-OVER DRAWER -->
+    <div class="drawer-backdrop hidden" id="spotlightBackdrop">
+      <aside class="spotlight-drawer" id="spotlightDrawer" role="dialog" aria-modal="true" aria-label="Player Spotlight">
+        <!-- Populated dynamically -->
+      </aside>
+    </div>
+
+    <!-- CUSTOMIZATION STUDIO MODAL -->
+    <div class="modal-backdrop hidden" id="customizeBackdrop">
+      <section class="customize-modal" id="customizeModal" role="dialog" aria-modal="true" aria-label="Customize FantasyCast">
+        <!-- Populated dynamically -->
+      </section>
+    </div>
+  </div>
+
+  <!-- Scripts (classic deferred order works seamlessly on both file:// and http://) -->
+  <script defer src="js/data.js"></script>
+  <script defer src="js/engine.js"></script>
+  <script defer src="js/visualizers.js"></script>
+  <script defer src="js/ui.js"></script>
+  <script defer src="js/app.js"></script>
+</body>
+</html>
