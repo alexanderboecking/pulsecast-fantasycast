@@ -160,6 +160,7 @@ window.FantasyCast = window.FantasyCast || {};
         };
         game.possession = defSide;
         game.ballOn = land;
+        game.ballY = FC.clampToHashes(play.targetY, game.sport);
         game.down = 1;
         game.yardsToGo = 10;
         game.firstDownLine = clamp(land + (defSide === 'away' ? 10 : -10), 0, 100);
@@ -189,7 +190,8 @@ window.FantasyCast = window.FantasyCast || {};
       { name: 'Go (Right)', y: 86, side: 'deep right', dy: 0 },
     ];
     const rt = pick(routes);
-    const qbY = 50;
+    // Authentic football snap rule: ball is snapped from current ballY (clamped between hashes from previous play!)
+    const qbY = FC.clampToHashes(game.ballY != null ? game.ballY : 50, game.sport);
     const targetY = clamp(rt.y + randInt(-4, 4), 10, 90);
     const yacY = clamp(targetY + rt.dy + randInt(-4, 4), 8, 92);
     let play;
@@ -245,7 +247,7 @@ window.FantasyCast = window.FantasyCast || {};
       const success = FC.isFootballPlaySuccess(game.down, game.yardsToGo, yards, isTd, false);
       const visEv = {
         id: playId + '-rec', kind: 'target', outcome: isTd ? 'td' : 'catch',
-        losYard: normLos, catchYard: normCatch, catchY: targetY, endYard: normEnd, endY: yacY,
+        losYard: normLos, losY: qbY, catchYard: normCatch, catchY: targetY, endYard: normEnd, endY: yacY,
         airYds, yacYds, totalYds: yards, epa, wpa: Math.round(epa * 2.5 * 10) / 10, success,
         down: game.down, distance: game.yardsToGo, route: rt.name, lateral: rt.side, sourceType: 'demo',
         clock: clockStr, desc: play.description,
@@ -260,12 +262,14 @@ window.FantasyCast = window.FantasyCast || {};
       if (isTd) {
         game.possession = defSide;
         game.ballOn = defSide === 'away' ? 25 : 75;
+        game.ballY = 50;
         game.down = 1;
         game.yardsToGo = 10;
         game.firstDownLine = defSide === 'away' ? 35 : 65;
         game.drivePlays = [];
         game.driveStart = game.ballOn;
       } else {
+        game.ballY = FC.clampToHashes(yacY, game.sport);
         advanceDowns(game, side, toYard, yards, offTeam);
       }
     } else if (kind === 'rush' || kind === 'rush_big') {
@@ -316,7 +320,7 @@ window.FantasyCast = window.FantasyCast || {};
       const success = FC.isFootballPlaySuccess(game.down, game.yardsToGo, yards, isTd, false);
       runner.visualEvents.unshift({
         id: playId + '-rush', kind: 'rush', outcome: isTd ? 'td' : 'rush',
-        losYard: normLos, catchYard: normLos, catchY: qbY, endYard: normEnd, endY: lane.y,
+        losYard: normLos, losY: qbY, catchYard: normLos, catchY: qbY, endYard: normEnd, endY: lane.y,
         airYds: 0, yacYds: yards, totalYds: yards, epa, wpa: Math.round(epa * 2.5 * 10) / 10, success,
         down: game.down, distance: game.yardsToGo, route: lane.name, lateral: lane.side, sourceType: 'demo',
         clock: clockStr, desc: play.description,
@@ -327,12 +331,14 @@ window.FantasyCast = window.FantasyCast || {};
       if (isTd) {
         game.possession = defSide;
         game.ballOn = defSide === 'away' ? 25 : 75;
+        game.ballY = 50;
         game.down = 1;
         game.yardsToGo = 10;
         game.firstDownLine = defSide === 'away' ? 35 : 65;
         game.drivePlays = [];
         game.driveStart = game.ballOn;
       } else {
+        game.ballY = FC.clampToHashes(lane.y, game.sport);
         advanceDowns(game, side, toYard, yards, offTeam);
       }
     } else if (kind === 'pass_incomplete') {
@@ -362,7 +368,7 @@ window.FantasyCast = window.FantasyCast || {};
       const epa = Math.round((epAfter - epBefore) * 100) / 100;
       const incEv = {
         id: playId + '-inc', kind: 'target', outcome: isDrop ? 'drop' : 'incomplete',
-        losYard: normLos, catchYard: normTarget, catchY: targetY, endYard: normTarget, endY: targetY,
+        losYard: normLos, losY: qbY, catchYard: normTarget, catchY: targetY, endYard: normTarget, endY: targetY,
         airYds, yacYds: 0, totalYds: 0, epa, wpa: Math.round(epa * 2.5 * 10) / 10, success: false,
         down: game.down, distance: game.yardsToGo, route: rt.name, lateral: rt.side, sourceType: 'demo',
         clock: clockStr, desc: play.description,
@@ -407,6 +413,7 @@ window.FantasyCast = window.FantasyCast || {};
       markPlayerPlay(qb, play);
       game.possession = defSide;
       game.ballOn = retYard;
+      game.ballY = FC.clampToHashes(yacY, game.sport);
       game.down = 1;
       game.yardsToGo = 10;
       game.firstDownLine = clamp(retYard + (defSide === 'away' ? 10 : -10), 0, 100);
