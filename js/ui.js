@@ -359,11 +359,13 @@ window.FantasyCast = window.FantasyCast || {};
       `
       : '';
 
-    // Clean, permanent Minimal Scoreboard Header
+    // Clean, permanent Minimal Scoreboard Header with broadcast-native possession caret + tag
+    const showPoss = game.status === 'LIVE';
+    const possWord = FC.getBaseSport(game.sport) === 'baseball' ? 'AT BAT' : 'POSS';
     const scoreboardHtml = `
       <div class="matchup-banner sb-minimal">
         <div class="team-side away">
-          <div class="team-badge ${game.possession === 'away' ? 'has-poss' : ''}" style="background:${game.away.color}">${esc(game.away.abbr)}</div>
+          <div class="team-badge" style="background:${game.away.color}">${esc(game.away.abbr)}</div>
           <div class="team-meta">
             <div class="team-name-row">
               <span class="team-city-name">${esc(game.away.city)} ${esc(game.away.name)}</span>
@@ -371,9 +373,15 @@ window.FantasyCast = window.FantasyCast || {};
                 ${starIcon(awayFollowed)}
               </button>
             </div>
-            <span class="team-record">${esc(game.away.record)} • ${game.possession === 'away' ? 'OFFENSE' : 'DEFENSE'}</span>
+            <span class="team-record">
+              ${esc(game.away.record)}
+              ${showPoss && game.possession === 'away' ? `<span class="poss-tag">${possWord}</span>` : ''}
+            </span>
           </div>
-          <div class="team-big-score tabular ${state.lastScoreGameId === game.id && state.lastScoreSide === 'away' ? 'score-pop' : ''}">${game.away.score}</div>
+          <div class="poss-score-wrap">
+            <div class="team-big-score tabular ${state.lastScoreGameId === game.id && state.lastScoreSide === 'away' ? 'score-pop' : ''}">${game.away.score}</div>
+            ${showPoss && game.possession === 'away' ? `<span class="poss-caret" title="${esc(game.away.name)} possession"></span>` : ''}
+          </div>
         </div>
 
         <div class="matchup-center-clock">
@@ -386,7 +394,7 @@ window.FantasyCast = window.FantasyCast || {};
         </div>
 
         <div class="team-side home">
-          <div class="team-badge ${game.possession === 'home' ? 'has-poss' : ''}" style="background:${game.home.color}">${esc(game.home.abbr)}</div>
+          <div class="team-badge" style="background:${game.home.color}">${esc(game.home.abbr)}</div>
           <div class="team-meta">
             <div class="team-name-row">
               <span class="team-city-name">${esc(game.home.city)} ${esc(game.home.name)}</span>
@@ -394,9 +402,15 @@ window.FantasyCast = window.FantasyCast || {};
                 ${starIcon(homeFollowed)}
               </button>
             </div>
-            <span class="team-record">${esc(game.home.record)} • ${game.possession === 'home' ? 'OFFENSE' : 'DEFENSE'}</span>
+            <span class="team-record">
+              ${showPoss && game.possession === 'home' ? `<span class="poss-tag" style="margin-left:0; margin-right:4px;">${possWord}</span>` : ''}
+              ${esc(game.home.record)}
+            </span>
           </div>
-          <div class="team-big-score tabular ${state.lastScoreGameId === game.id && state.lastScoreSide === 'home' ? 'score-pop' : ''}">${game.home.score}</div>
+          <div class="poss-score-wrap">
+            <div class="team-big-score tabular ${state.lastScoreGameId === game.id && state.lastScoreSide === 'home' ? 'score-pop' : ''}">${game.home.score}</div>
+            ${showPoss && game.possession === 'home' ? `<span class="poss-caret" title="${esc(game.home.name)} possession"></span>` : ''}
+          </div>
         </div>
       </div>
     `;
