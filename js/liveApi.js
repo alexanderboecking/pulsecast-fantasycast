@@ -236,14 +236,14 @@ window.FantasyCast = window.FantasyCast || {};
         ? 0
         : (typeof raw.scoreValue === 'number' && raw.scoreValue > 0 ? raw.scoreValue : (isThree ? 3 : lower.includes('free throw') ? 1 : 2));
 
-      // Extract real ESPN court feet coordinates if present
+      // Exact verified ESPN basketball coordinate mapping:
+      // coord.x = 0..50 ft across width (25 = hoop center), coord.y = ft outward from hoop center (negative = behind hoop toward baseline)
       const coord = raw.coordinate || {};
-      const hasRealCoord = typeof coord.x === 'number' && typeof coord.y === 'number' && coord.x >= 0 && coord.x <= 50 && coord.y >= -5 && coord.y <= 50;
-      const rawXFt = hasRealCoord ? coord.x : (isThree ? FC.BASKETBALL_ZONES.three[seed % FC.BASKETBALL_ZONES.three.length].xFt : FC.BASKETBALL_ZONES.two[seed % FC.BASKETBALL_ZONES.two.length].xFt);
-      const rawYFt = hasRealCoord ? Math.abs(coord.y) + 5.25 : (isThree ? FC.BASKETBALL_ZONES.three[seed % FC.BASKETBALL_ZONES.three.length].yFt : FC.BASKETBALL_ZONES.two[seed % FC.BASKETBALL_ZONES.two.length].yFt);
-      const norm = FC.normalizeCourtShotFeet(rawXFt, rawYFt, isThree ? 3 : 2);
-      const fullX = isAway ? Math.round(94 - (norm.yFt / 47) * 44) : Math.round(6 + (norm.yFt / 47) * 44);
-      const fullY = Math.round((norm.xFt / 50) * 100);
+      const hasRealCoord = typeof coord.x === 'number' && typeof coord.y === 'number' && coord.x >= 0 && coord.x <= 50 && coord.y >= -6 && coord.y <= 47;
+      const xFt = hasRealCoord ? coord.x : null;
+      const yFt = hasRealCoord ? +(coord.y + 5.25).toFixed(2) : null;
+      const fullX = hasRealCoord ? (isAway ? Math.round(94 - (yFt / 47) * 44) : Math.round(6 + (yFt / 47) * 44)) : (isAway ? 78 : 22);
+      const fullY = hasRealCoord ? Math.round((xFt / 50) * 100) : 50;
 
       const headline = isTimeout ? 'TIMEOUT'
         : isFoul ? 'FOUL'
@@ -262,7 +262,7 @@ window.FantasyCast = window.FantasyCast || {};
         kind: isSteal || isNonShot ? 'steal' : isDunk ? 'dunk' : isThree ? '3pt' : 'drive',
         result: isSteal ? 'turnover' : (isMiss || pts === 0) ? 'miss' : 'made',
         teamSide, teamAbbr, clock: clockStr,
-        fromX: fullX, fromY: fullY, xFt: norm.xFt, yFt: norm.yFt, hasRealCoord,
+        fromX: fullX, fromY: fullY, xFt, yFt, hasRealCoord,
         assistX: lower.includes('assists') ? (isAway ? 58 : 42) : null,
         assistY: lower.includes('assists') ? 50 : null,
         rimX: isAway ? 91 : 9, rimY: 50, pts, headline, description: text,
@@ -359,11 +359,25 @@ window.FantasyCast = window.FantasyCast || {};
     const byEspnAthleteId = new Map();
     const baseSport = FC.getBaseSport(game.sport);
 
+    // Index ESPN play-by-play win probability by playId for exact WPA deltas
+    const wpByPlayId = new Map();
+    if (Array.isArray(summary.winprobability)) {
+      summary.winprobability.forEach((entry, idx) => {
+        if (entry && entry.playId) {
+          const prev = idx > 0 ? summary.winprobability[idx - 1].homeWinPercentage : 0.5;
+          wpByPlayId.set(String(entry.playId), {
+            homeAfter: entry.homeWinPercentage || 0.5,
+            homeDelta: (entry.homeWinPercentage || 0.5) - (prev || 0.5),
+          });
+        }
+      });
+    }
+
     function getOrCreate(ath, teamAbbr) {
       const pid = `espn-${game.sport.toLowerCase()}-${ath.id || ath.displayName}`;
       if (!byId.has(pid)) {
         const baseStats = baseSport === 'football'
-          ? { totalYds: 0, passYds: 0, passTd: 0, rushYds: 0, rushTd: 0, rec: 0, recYds: 0, recTd: 0, tgt: 0, yac: 0, drops: 0, td: 0, airYds: 0, int: 0 }
+          ? { totalYds: 0, epa: 0, wpa: 0, successRate: 0, adot: 0, passYds: 0, passTd: 0, rushYds: 0, rushTd: 0, rec: 0, recYds: 0, recTd: 0, tgt: 0, yac: 0, drops: 0, td: 0, airYds: 0, int: 0 }
           : baseSport === 'basketball'
             ? { pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, tpm: 0, fgm: 0, fga: 0, fgPct: 0, efgPct: 0, tov: 0 }
             : baseSport === 'baseball'
@@ -378,6 +392,7 @@ window.FantasyCast = window.FantasyCast || {};
           pos: (ath.position && ath.position.abbreviation) || '—',
           teamAbbr,
           sport: game.sport,
+          isLiveApi: true,
           stats: baseStats,
           lastPlayAt: 0,
           plays: [],
@@ -480,31 +495,47 @@ window.FantasyCast = window.FantasyCast || {};
           : '';
 
         if (baseSport === 'basketball' && rp.shootingPlay && !lower.includes('free throw')) {
-          const partId = rp.participants && rp.participants[0] && rp.participants[0].athlete && String(rp.participants[0].athlete.id);
-          const shooter = (partId && byEspnAthleteId.get(partId)) || Array.from(byId.values()).find((pl) => lower.startsWith(pl.name.toLowerCase()));
+          const coord = rp.coordinate || {};
+          const hasReal = typeof coord.x === 'number' && typeof coord.y === 'number' && coord.x >= 0 && coord.x <= 50 && coord.y >= -6 && coord.y <= 47;
+          if (!hasReal) return; // NEVER plot fabricated coordinates in Live mode!
+
+          // On blocked shots ("X blocks Y's jumper"), attribute the shot attempt to Y (the shooter), NOT X (the blocker)!
+          const isBlockText = lower.includes(' blocks ');
+          let shooter = null;
+          if (isBlockText && Array.isArray(rp.participants) && rp.participants.length > 1) {
+            const p1 = rp.participants[1] && rp.participants[1].athlete && String(rp.participants[1].athlete.id);
+            if (p1) shooter = byEspnAthleteId.get(p1);
+          }
+          if (!shooter && !isBlockText && Array.isArray(rp.participants) && rp.participants[0]) {
+            const p0 = rp.participants[0].athlete && String(rp.participants[0].athlete.id);
+            if (p0) shooter = byEspnAthleteId.get(p0);
+          }
+          if (!shooter) {
+            const targetText = isBlockText ? (lower.split(' blocks ')[1] || '') : lower;
+            shooter = Array.from(byId.values()).find((pl) => targetText.includes(pl.name.toLowerCase()));
+          }
           if (!shooter) return;
 
           const isThree = lower.includes('three point') || lower.includes('3-pt') || lower.includes('3pt') || rp.scoreValue === 3;
           const pts = isThree ? 3 : 2;
           const made = !!rp.scoringPlay;
-          const coord = rp.coordinate || {};
-          const hasReal = typeof coord.x === 'number' && typeof coord.y === 'number' && coord.x >= 0 && coord.x <= 50 && coord.y >= -5 && coord.y <= 50;
-          const rawXFt = hasReal ? coord.x : (isThree ? FC.BASKETBALL_ZONES.three[seed % FC.BASKETBALL_ZONES.three.length].xFt : FC.BASKETBALL_ZONES.two[seed % FC.BASKETBALL_ZONES.two.length].xFt);
-          const rawYFt = hasReal ? Math.abs(coord.y) + 5.25 : (isThree ? FC.BASKETBALL_ZONES.three[seed % FC.BASKETBALL_ZONES.three.length].yFt : FC.BASKETBALL_ZONES.two[seed % FC.BASKETBALL_ZONES.two.length].yFt);
-          const pt = FC.normalizeCourtShotFeet(rawXFt, rawYFt, pts);
+          // Exact unmodified ESPN court feet: xFt = coord.x, yFt = coord.y + 5.25 (rim is at y=5.25ft from baseline)
+          const xFt = +coord.x.toFixed(2);
+          const yFt = +(coord.y + 5.25).toFixed(2);
+          const distFromRim = Math.round(Math.hypot(coord.x - 25, coord.y));
           const zone = isThree
-            ? (pt.yFt <= 14 ? (pt.xFt < 25 ? 'Left Corner 3' : 'Right Corner 3') : pt.xFt < 18 ? 'Left Wing 3' : pt.xFt > 32 ? 'Right Wing 3' : 'Top 3')
-            : (pt.yFt <= 11 && pt.xFt >= 19 && pt.xFt <= 31 ? 'Paint / Rim' : 'Midrange 2');
+            ? (yFt <= 14.5 ? (xFt < 25 ? 'Left Corner 3' : 'Right Corner 3') : xFt < 18 ? 'Left Wing 3' : xFt > 32 ? 'Right Wing 3' : 'Top of Key 3')
+            : (distFromRim <= 6 ? 'At Rim / Paint' : 'Midrange 2');
 
           shooter.visualEvents.unshift({
             id: `espn-sh-${rp.id || seed}`,
-            kind: 'shot', made, pts, zone,
-            xFt: pt.xFt, yFt: pt.yFt,
-            sourceType: hasReal ? 'espn-coord' : 'espn-text',
+            kind: 'shot', made, pts, zone, distFt: distFromRim,
+            xFt, yFt,
+            sourceType: 'espn-coord',
             clock: clockStr,
             desc: text,
           });
-        } else if (baseSport === 'football' && (lower.includes('pass') || lower.includes('run') || lower.includes('rush'))) {
+        } else if (baseSport === 'football' && (lower.includes('pass') || lower.includes('run') || lower.includes('rush') || lower.includes('sack'))) {
           const matchedPlayers = Array.from(byId.values()).filter((pl) => {
             const parts = pl.name.split(' ');
             const last = parts[parts.length - 1];
@@ -514,13 +545,39 @@ window.FantasyCast = window.FantasyCast || {};
           if (!matchedPlayers.length) return;
 
           const yds = typeof rp.statYardage === 'number' ? rp.statYardage : 0;
-          const startYd = (rp.start && typeof rp.start.yardLine === 'number') ? rp.start.yardLine : 40;
-          const endYd = (rp.end && typeof rp.end.yardLine === 'number') ? rp.end.yardLine : Math.max(0, Math.min(100, startYd + yds));
+          const startYtg = (rp.start && typeof rp.start.yardsToEndzone === 'number')
+            ? rp.start.yardsToEndzone
+            : (rp.start && typeof rp.start.yardLine === 'number' && rp.end && typeof rp.end.yardLine === 'number' && yds > 0 && rp.end.yardLine < rp.start.yardLine)
+              ? rp.start.yardLine
+              : Math.max(1, 100 - ((rp.start && typeof rp.start.yardLine === 'number') ? rp.start.yardLine : 40));
+          const endYtg = (rp.end && typeof rp.end.yardsToEndzone === 'number')
+            ? rp.end.yardsToEndzone
+            : Math.max(0, Math.min(99, startYtg - (lower.includes('incomplete') ? 0 : yds)));
+          const startYd = Math.max(1, Math.min(99, 100 - startYtg));
+          const endYd = Math.max(1, Math.min(100, 100 - endYtg));
+          const startDown = (rp.start && rp.start.down) || 1;
+          const startDist = (rp.start && rp.start.distance) || 10;
+          const endDown = (rp.end && rp.end.down) || (yds >= startDist ? 1 : Math.min(4, startDown + 1));
+          const endDist = (rp.end && rp.end.distance) || (yds >= startDist ? Math.min(10, Math.max(1, endYtg)) : Math.max(1, startDist - yds));
           const isPass = lower.includes('pass');
           const isInc = lower.includes('incomplete');
+          const isDrop = lower.includes('drop');
+          const isInt = lower.includes('intercept');
           const isTd = !!rp.scoringPlay || lower.includes('touchdown');
           const lat = parseFootballLateral(text, seed);
           const isDeep = lower.includes('deep');
+
+          // Compute exact EPA & Success Rate using true yardsToEndzone (normalized 1..99 toward target endzone!)
+          const epBefore = FC.calcExpectedPoints(startDown, startDist, Math.max(1, startYtg));
+          const epAfter = isTd ? 7.0 : isInt ? -FC.calcExpectedPoints(1, 10, Math.max(1, 100 - endYtg)) : FC.calcExpectedPoints(endDown, endDist, Math.max(1, endYtg));
+          const epa = Math.round((epAfter - epBefore) * 100) / 100;
+          const success = FC.isFootballPlaySuccess(startDown, startDist, isInc ? 0 : yds, isTd, isInt);
+          const wpObj = rp.id ? wpByPlayId.get(String(rp.id)) : null;
+          const teamId = rp.team && rp.team.id ? String(rp.team.id) : '';
+          const isHomeOff = teamId && teamId === game.home.espnId;
+          const wpa = wpObj ? Math.round((isHomeOff ? wpObj.homeDelta : -wpObj.homeDelta) * 1000) / 10 : Math.round(epa * 2.2 * 10) / 10;
+
+          const formation = lower.includes('no huddle-shotgun') ? 'No-Huddle Shotgun' : lower.includes('shotgun') ? 'Shotgun' : lower.includes('pistol') ? 'Pistol' : '';
           const airYds = isPass ? (isInc ? (isDeep ? 20 : 9) : Math.round(Math.max(1, yds) * (isDeep ? 0.78 : 0.56))) : 0;
           const yacYds = isPass && !isInc ? Math.max(0, yds - airYds) : 0;
           const catchYd = isPass && !isInc ? Math.min(99, Math.max(1, startYd + airYds)) : endYd;
@@ -530,16 +587,18 @@ window.FantasyCast = window.FantasyCast || {};
               pl.stats.airYds = (pl.stats.airYds || 0) + airYds;
               pl.stats.yac = (pl.stats.yac || 0) + yacYds;
             }
+            if (isDrop) pl.stats.drops = (pl.stats.drops || 0) + 1;
             pl.visualEvents.unshift({
               id: `espn-fb-${rp.id || seed}-${pl.id}`,
               kind: isPass ? 'target' : 'rush',
-              outcome: isTd ? 'td' : isInc ? 'incomplete' : isPass ? 'catch' : 'rush',
+              outcome: isTd ? 'td' : isDrop ? 'drop' : isInc ? 'incomplete' : isPass ? 'catch' : 'rush',
               losYard: Math.min(95, Math.max(5, startYd)),
               catchYard: Math.min(99, Math.max(5, catchYd)),
               catchY: lat.y,
               endYard: Math.min(100, Math.max(5, endYd)),
               endY: lat.y,
               airYds, yacYds, totalYds: isInc ? 0 : yds,
+              epa, wpa, success, down: startDown, distance: startDist, formation,
               route: isPass ? (isDeep ? `Deep ${lat.label}` : `Short ${lat.label}`) : `Rush (${lat.label})`,
               lateral: lat.label,
               sourceType: 'espn-text',
@@ -554,9 +613,7 @@ window.FantasyCast = window.FantasyCast || {};
     const defaultSortKey = FC.SPORTS[game.sport].defaultSort || 'pts';
     const list = Array.from(byId.values()).map((p) => {
       FC.computeDerivedStats(p);
-      if (!p.visualEvents.length && FC.seedVisualEventsForPlayer) {
-        p.visualEvents = FC.seedVisualEventsForPlayer(p).map((ev) => Object.assign({}, ev, { sourceType: 'boxscore-est' }));
-      }
+      // Do NOT fabricate fake shot/route coordinates in Live mode!
       return p;
     });
 
