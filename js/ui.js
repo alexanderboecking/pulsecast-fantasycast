@@ -166,6 +166,7 @@ window.FantasyCast = window.FantasyCast || {};
             return `<td class="${idx === 0 ? 'fpts-cell ' : ''}tabular">${formatted}</td>`;
           }).join('');
 
+          const evCount = (p.visualEvents || []).length;
           return `
             <tr class="${isWatched ? 'row-watched' : ''} ${isHot ? 'row-flash' : ''}" data-open-player="${p.id}">
               <td>
@@ -177,9 +178,10 @@ window.FantasyCast = window.FantasyCast || {};
                   <div class="player-info-stack">
                     <span class="player-name">
                       ${esc(p.name)}
+                      <span class="inline-team-pill" style="background:${color}">${esc(p.teamAbbr)}</span>
                       ${isHot ? `<span class="live-onfield-tag">ACTIVE</span>` : ''}
                     </span>
-                    <span class="player-meta">${esc(p.teamAbbr)} • ${esc(p.pos)} • ${esc(p.sport)}</span>
+                    <span class="player-meta">${esc(p.pos)} • ${esc(p.sport)}${evCount > 0 ? ` • ${evCount} tracked` : ' • no shot chart'}</span>
                   </div>
                 </div>
               </td>
@@ -399,14 +401,40 @@ window.FantasyCast = window.FantasyCast || {};
       </div>
     `;
 
-    // Decluttered Player Visual Quick-Pills Strip (Starred players pinned first!)
-    const starredInGame = game.players.filter((p) => watchedSet.has(p.id));
-    const othersInGame = game.players.filter((p) => !watchedSet.has(p.id)).slice(0, Math.max(4, 7 - starredInGame.length));
-    const quickPlayers = [...starredInGame, ...othersInGame];
+    // Decluttered Team-Grouped Player Visual Quick-Pills Strip (clear team colors & badges, starred pinned first!)
+    const sortTeamPlayers = (arr) => [...arr].sort((a, b) => {
+      const aStar = watchedSet.has(a.id) ? 1 : 0;
+      const bStar = watchedSet.has(b.id) ? 1 : 0;
+      if (aStar !== bStar) return bStar - aStar;
+      return (b.visualEvents?.length || 0) - (a.visualEvents?.length || 0);
+    });
+    const awayQuick = sortTeamPlayers(game.players.filter((p) => p.teamAbbr === game.away.abbr)).slice(0, 5);
+    const homeQuick = sortTeamPlayers(game.players.filter((p) => p.teamAbbr === game.home.abbr)).slice(0, 5);
 
     const stageFocusPlayer = state.stagePlayerMapId
       ? game.players.find((pl) => pl.id === state.stagePlayerMapId)
       : null;
+
+    const renderTeamPills = (team, list) => {
+      if (!list.length) return '';
+      return `
+        <span class="stage-team-tag" style="background:${team.color}">${esc(team.abbr)}</span>
+        ${list.map((pl) => {
+          const isStar = watchedSet.has(pl.id);
+          const isOn = stageFocusPlayer && stageFocusPlayer.id === pl.id;
+          const evCnt = (pl.visualEvents || []).length;
+          const shortName = pl.name.split(' ').length > 1 ? `${pl.name[0]}. ${pl.name.split(' ').slice(1).join(' ')}` : pl.name;
+          return `
+            <button class="stage-player-pill ${isOn ? 'active' : ''} ${isStar ? 'is-starred' : ''} ${evCnt === 0 ? 'no-vis' : ''}" style="--team-col:${team.color}" data-set-stage-player="${esc(pl.id)}" title="${esc(pl.name)} (${esc(team.abbr)} ${esc(pl.pos)})${evCnt ? ' — ' + evCnt + ' tracked events' : ' — no tracked shots yet'}">
+              <span class="pill-team-dot" style="background:${team.color}"></span>
+              ${isStar ? `<span class="pill-star">★</span>` : ''}
+              <span>${esc(shortName)}</span>
+              <span class="pill-pos">${evCnt > 0 ? evCnt : '—'}</span>
+            </button>
+          `;
+        }).join('')}
+      `;
+    };
 
     const playerStripHtml = `
       <div class="player-stage-strip" role="tablist" aria-label="Stage view">
@@ -414,18 +442,9 @@ window.FantasyCast = window.FantasyCast || {};
           Live Game
         </button>
         <span class="stage-strip-divider" aria-hidden="true"></span>
-        ${quickPlayers.map((pl) => {
-          const isStar = watchedSet.has(pl.id);
-          const isOn = stageFocusPlayer && stageFocusPlayer.id === pl.id;
-          const shortName = pl.name.split(' ').length > 1 ? `${pl.name[0]}. ${pl.name.split(' ').slice(1).join(' ')}` : pl.name;
-          return `
-            <button class="stage-player-pill ${isOn ? 'active' : ''} ${isStar ? 'is-starred' : ''}" data-set-stage-player="${esc(pl.id)}" title="View ${esc(pl.name)}'s advanced visual chart">
-              ${isStar ? `<span class="pill-star">★</span>` : ''}
-              <span>${esc(shortName)}</span>
-              <span class="pill-pos">${esc(pl.pos)}</span>
-            </button>
-          `;
-        }).join('')}
+        ${renderTeamPills(game.away, awayQuick)}
+        <span class="stage-strip-divider" aria-hidden="true"></span>
+        ${renderTeamPills(game.home, homeQuick)}
       </div>
     `;
 
