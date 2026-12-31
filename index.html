@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PulseCast — Live Multi-Sport FantasyCast</title>
-  <meta name="description" content="Watch live NFL, NBA, MLB, and NHL games with ESPN FantasyCast-style play animations, customizable player & team stat boards, and real-time ESPN stats." />
-  <meta property="og:title" content="PulseCast — Live Multi-Sport FantasyCast" />
-  <meta property="og:description" content="Animated live play-by-play fields, courts, diamonds, and rinks with customizable player stats, team stats, and live ESPN feeds." />
+  <title>PulseCast — Live Multi-Sport Analytics</title>
+  <meta name="description" content="Watch live Pro & College sports with tactical play-by-play visuals, customizable player & team advanced metrics, X's & O's shot charts, and WR route/YAC maps." />
+  <meta property="og:title" content="PulseCast — Live Multi-Sport Analytics" />
+  <meta property="og:description" content="Live tactical play-by-play, individual X's & O's shot charts, WR catch/YAC/drop maps, and customizable Pro & College sports stats." />
   <meta property="og:type" content="website" />
   <meta name="theme-color" content="#080b10" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Ccircle cx='20' cy='20' r='7' fill='%23ef4444'/%3E%3Cpath d='M16 44 Q32 18 48 34' fill='none' stroke='%2338bdf8' stroke-width='5' stroke-linecap='round'/%3E%3Ccircle cx='48' cy='34' r='5' fill='%23f59e0b'/%3E%3C/svg%3E" />
@@ -23,7 +23,7 @@
         <div class="brand-pulse-dot" aria-hidden="true"></div>
         <div class="brand-text">
           <span class="brand-name">PULSE<span class="brand-accent">CAST</span></span>
-          <span class="brand-sub">LIVE FANTASYCAST</span>
+          <span class="brand-sub">LIVE ANALYTICS</span>
         </div>
       </div>
 
@@ -49,7 +49,7 @@
               <span class="theme-preview swatch-broadcast"></span>
               <span class="theme-option-copy">
                 <span class="theme-option-name">Broadcast Dark</span>
-                <span class="theme-option-desc">ESPN obsidian studio &amp; stadium glow</span>
+                <span class="theme-option-desc">Deep obsidian studio &amp; high contrast</span>
               </span>
               <span class="theme-check">✓</span>
             </button>
@@ -72,7 +72,7 @@
           </div>
         </div>
 
-        <button class="btn-customize" id="openCustomizeBtn" title="Customize players, teams, stats &amp; scoring">
+        <button class="btn-customize" id="openCustomizeBtn" title="Customize favorite players, teams &amp; stat columns">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           <span>Customize</span>
           <span class="badge-count" id="watchedCountBadge">0</span>
@@ -93,28 +93,28 @@
         </button>
         <button class="view-tab" data-view="players">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          Player Stats Board
+          Player Stats
         </button>
         <button class="view-tab" data-view="teams">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          Team Stats Center
+          Team Stats
         </button>
       </div>
 
       <div class="sim-controls">
-        <!-- DATA SOURCE SWITCH: DEMO SIM vs LIVE ESPN -->
+        <!-- DATA SOURCE SWITCH: DEMO vs LIVE -->
         <div class="source-switch" id="dataSourceSwitch" role="group" aria-label="Data source">
-          <button class="source-btn active" data-source="sim" title="Built-in interactive play-by-play simulation">
-            <span class="source-dot sim"></span>Demo Sim
+          <button class="source-btn active" data-source="sim" title="Built-in interactive play-by-play demo">
+            <span class="source-dot sim"></span>Demo
           </button>
-          <button class="source-btn" data-source="live" title="Fetch real live scores, boxscores &amp; plays from ESPN">
-            <span class="source-dot live"></span>Live ESPN
+          <button class="source-btn" data-source="live" title="Live real-world scores, boxscores &amp; plays">
+            <span class="source-dot live"></span>Live
           </button>
         </div>
 
         <div class="live-status-pill" id="liveStatusPill">
           <span class="live-dot"></span>
-          <span id="liveStatusLabel">LIVE STREAM</span>
+          <span id="liveStatusLabel">LIVE</span>
         </div>
 
         <div class="control-group" id="simActionButtons">
@@ -123,34 +123,30 @@
             <span id="playPauseText">Pause</span>
           </button>
 
-          <button class="ctrl-btn ctrl-btn-accent" id="nextPlayBtn" title="Trigger next live play immediately (N)">
+          <button class="ctrl-btn ctrl-btn-accent" id="nextPlayBtn" title="Trigger next play immediately (N)">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"/><rect x="17" y="4" width="2" height="16"/></svg>
             <span>Next Play</span>
           </button>
 
-          <button class="ctrl-btn ctrl-btn-highlight" id="bigPlayBtn" title="Trigger a highlight / scoring play in active game (B)">
+          <button class="ctrl-btn ctrl-btn-highlight" id="bigPlayBtn" title="Trigger a highlight play (B)">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
             <span>Big Play</span>
           </button>
         </div>
 
         <div class="control-group hidden" id="liveActionButtons">
-          <button class="ctrl-btn ctrl-btn-accent" id="refreshLiveBtn" title="Fetch latest scores, stats &amp; plays from ESPN now">
+          <button class="ctrl-btn ctrl-btn-accent" id="refreshLiveBtn" title="Sync latest live scores, stats &amp; plays">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-            <span id="refreshLiveText">Sync ESPN</span>
+            <span id="refreshLiveText">Sync</span>
           </button>
+          <span class="last-sync-meta tabular" id="lastSyncMeta">Not synced yet</span>
         </div>
 
-        <div class="speed-selector" id="speedSelector" title="Simulation speed">
+        <div class="speed-selector" id="speedSelector" title="Demo playback speed">
           <button class="speed-btn" data-speed="0.5">0.5x</button>
           <button class="speed-btn active" data-speed="1">1x</button>
           <button class="speed-btn" data-speed="2">2x</button>
           <button class="speed-btn" data-speed="4">4x</button>
-        </div>
-
-        <div class="scoring-pill" id="scoringPill" title="Click to change fantasy scoring format">
-          <span class="scoring-label">SCORING</span>
-          <span class="scoring-value" id="scoringValue">PPR</span>
         </div>
       </div>
     </div>
@@ -160,19 +156,19 @@
       <!-- Dynamic view rendered here -->
     </main>
 
-    <!-- TOAST ALERTS STACK (WATCHED PLAYER SCORING / RED ZONE ALERTS) -->
+    <!-- TOAST ALERTS STACK -->
     <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
     <!-- PLAYER SPOTLIGHT SLIDE-OVER DRAWER -->
     <div class="drawer-backdrop hidden" id="spotlightBackdrop">
-      <aside class="spotlight-drawer" id="spotlightDrawer" role="dialog" aria-modal="true" aria-label="Player Spotlight">
+      <aside class="spotlight-drawer" id="spotlightDrawer" role="dialog" aria-modal="true" aria-label="Player Analytics">
         <!-- Populated dynamically -->
       </aside>
     </div>
 
     <!-- CUSTOMIZATION STUDIO MODAL -->
     <div class="modal-backdrop hidden" id="customizeBackdrop">
-      <section class="customize-modal" id="customizeModal" role="dialog" aria-modal="true" aria-label="Customize FantasyCast">
+      <section class="customize-modal" id="customizeModal" role="dialog" aria-modal="true" aria-label="Customize PulseCast">
         <!-- Populated dynamically -->
       </section>
     </div>
